@@ -1,0 +1,104 @@
+package com.skrepy.classtick.data.local;
+
+import androidx.room.Dao;
+import androidx.room.Embedded;
+import androidx.room.Insert;
+import androidx.room.OnConflictStrategy;
+import androidx.room.Query;
+import androidx.room.Relation;
+import androidx.room.Transaction;
+import java.util.List;
+
+@Dao
+public abstract class ScheduleDao {
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  public abstract long insertTimetable(TimetableEntity timetable);
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  protected abstract long insertPeriodInternal(PeriodEntity period);
+
+  public final long insertPeriod(PeriodEntity period) {
+    if (period == null || period.number <= 0 || !period.hasValidTimeRange()) {
+      throw new IllegalArgumentException("Invalid period");
+    }
+    return insertPeriodInternal(period);
+  }
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  protected abstract long insertCourseInternal(CourseEntity course);
+
+  public final long insertCourse(CourseEntity course) {
+    if (course == null
+        || course.name == null
+        || course.name.trim().isEmpty()
+        || !course.hasValidColor()) {
+      throw new IllegalArgumentException("Invalid course");
+    }
+    return insertCourseInternal(course);
+  }
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  protected abstract void insertMeetingsInternal(List<CourseMeetingEntity> meetings);
+
+  public final void insertMeetings(List<CourseMeetingEntity> meetings) {
+    if (meetings == null
+        || meetings.stream().anyMatch(meeting -> meeting == null || !meeting.hasValidSchedule())) {
+      throw new IllegalArgumentException("Invalid meeting");
+    }
+    insertMeetingsInternal(meetings);
+  }
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  protected abstract void insertMeetingWeeksInternal(List<MeetingWeekEntity> weeks);
+
+  public final void insertMeetingWeeks(List<MeetingWeekEntity> weeks) {
+    if (weeks == null || weeks.stream().anyMatch(week -> week == null || week.weekNumber <= 0)) {
+      throw new IllegalArgumentException("Invalid meeting week");
+    }
+    insertMeetingWeeksInternal(weeks);
+  }
+
+  @Transaction
+  @Query("SELECT * FROM course WHERE id = :courseId")
+  public abstract CourseWithMeetings findCourseWithMeetings(long courseId);
+
+  @Query("SELECT * FROM course WHERE timetableId = :timetableId ORDER BY id")
+  public abstract List<CourseEntity> findCoursesForTimetable(long timetableId);
+
+  @Query("SELECT * FROM timetable WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+  public abstract List<TimetableEntity> findRecycleBinTimetables();
+
+  @Query(
+      "SELECT * FROM timetable "
+          + "WHERE deletedAt IS NOT NULL AND purgeAt IS NOT NULL AND purgeAt > :now "
+          + "ORDER BY deletedAt DESC")
+  public abstract List<TimetableEntity> findRecycleBinTimetables(long now);
+
+  @Query(
+      "SELECT id FROM timetable "
+          + "WHERE deletedAt IS NOT NULL AND purgeAt IS NOT NULL AND purgeAt <= :now")
+  protected abstract List<Long> findDueTimetableIds(long now);
+
+  @Query("DELETE FROM timetable WHERE id IN (:ids)")
+  protected abstract int deleteTimetablesByIds(List<Long> ids);
+
+  @Transaction
+  public int purgeDueTimetables(long now) {
+    List<Long> ids = findDueTimetableIds(now);
+    return ids.isEmpty() ? 0 : deleteTimetablesByIds(ids);
+  }
+
+  public static class CourseWithMeetings {
+    @Embedded public CourseEntity course;
+
+    @Relation(entity = CourseMeetingEntity.class, parentColumn = "id", entityColumn = "courseId")
+    public List<MeetingWithWeeks> meetings;
+  }
+
+  public static class MeetingWithWeeks {
+    @Embedded public CourseMeetingEntity meeting;
+
+    @Relation(entity = MeetingWeekEntity.class, parentColumn = "id", entityColumn = "meetingId")
+    public List<MeetingWeekEntity> weeks;
+  }
+}

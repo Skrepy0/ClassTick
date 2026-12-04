@@ -1,0 +1,26 @@
+package com.skrepy.classtick.data.preferences;
+
+import androidx.datastore.preferences.core.Preferences;
+import androidx.datastore.preferences.core.PreferencesKeys;
+
+public final class SchedulePreferences {
+  public static final Preferences.Key<Long> ACTIVE_TIMETABLE_ID =
+      PreferencesKeys.longKey("active_timetable_id");
+  public static final Preferences.Key<String> LOCALE_MODE =
+      PreferencesKeys.stringKey("locale_mode");
+  public static final Preferences.Key<String> WEEK_DISPLAY_MODE =
+      PreferencesKeys.stringKey("week_display_mode");
+  public static final Preferences.Key<Integer> LAST_VIEWED_WEEK =
+      PreferencesKeys.intKey("last_viewed_week");
+  public static final Preferences.Key<Boolean> SHOW_WEEKEND =
+      PreferencesKeys.booleanKey("show_weekend");
+  public static final Preferences.Key<String> COURSE_CARD_DENSITY =
+      PreferencesKeys.stringKey("course_card_density");
+  public static final Preferences.Key<String> THEME_MODE = PreferencesKeys.stringKey("theme_mode");
+  public static final Preferences.Key<Integer> RECYCLE_BIN_RETENTION_DAYS =
+      PreferencesKeys.intKey("recycle_bin_retention_days");
+
+  public static final int DEFAULT_RECYCLE_BIN_RETENTION_DAYS = 30;
+
+  private SchedulePreferences() {}
+}

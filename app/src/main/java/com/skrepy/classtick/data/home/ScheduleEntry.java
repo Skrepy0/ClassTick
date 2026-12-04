@@ -1,0 +1,54 @@
+package com.skrepy.classtick.data.home;
+
+import androidx.annotation.Nullable;
+
+public final class ScheduleEntry {
+  public final long courseId;
+  public final String courseName;
+  public final String color;
+  @Nullable public final String teacher;
+  @Nullable public final String location;
+  @Nullable public final String remarks;
+  public final int weekNumber;
+  public final int dayOfWeek;
+  public final String timeMode;
+  @Nullable public final Integer startPeriod;
+  @Nullable public final Integer endPeriod;
+  @Nullable public final String startTime;
+  @Nullable public final String endTime;
+  @Nullable public final String periodLabel;
+  @Nullable public final String displayTime;
+
+  public ScheduleEntry(
+      long courseId,
+      String courseName,
+      String color,
+      @Nullable String teacher,
+      @Nullable String location,
+      @Nullable String remarks,
+      int weekNumber,
+      int dayOfWeek,
+      String timeMode,
+      @Nullable Integer startPeriod,
+      @Nullable Integer endPeriod,
+      @Nullable String startTime,
+      @Nullable String endTime,
+      @Nullable String periodLabel,
+      @Nullable String displayTime) {
+    this.courseId = courseId;
+    this.courseName = courseName;
+    this.color = color;
+    this.teacher = teacher;
+    this.location = location;
+    this.remarks = remarks;
+    this.weekNumber = weekNumber;
+    this.dayOfWeek = dayOfWeek;
+    this.timeMode = timeMode;
+    this.startPeriod = startPeriod;
+    this.endPeriod = endPeriod;
+    this.startTime = startTime;
+    this.endTime = endTime;
+    this.periodLabel = periodLabel;
+    this.displayTime = displayTime;
+  }
+}

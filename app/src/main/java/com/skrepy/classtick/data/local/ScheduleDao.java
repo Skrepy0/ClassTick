@@ -62,8 +62,24 @@ public abstract class ScheduleDao {
   @Query("SELECT * FROM course WHERE id = :courseId")
   public abstract CourseWithMeetings findCourseWithMeetings(long courseId);
 
+  @Query("SELECT * FROM timetable WHERE id = :timetableId")
+  public abstract TimetableEntity findTimetableById(long timetableId);
+
+  @Query(
+      "SELECT * FROM timetable "
+          + "WHERE deletedAt IS NULL AND archived = 0 "
+          + "ORDER BY id LIMIT 1")
+  public abstract TimetableEntity findFirstAvailableTimetable();
+
   @Query("SELECT * FROM course WHERE timetableId = :timetableId ORDER BY id")
   public abstract List<CourseEntity> findCoursesForTimetable(long timetableId);
+
+  @Transaction
+  @Query("SELECT * FROM course " + "WHERE timetableId = :timetableId AND archived = 0 ORDER BY id")
+  public abstract List<CourseWithMeetings> findCoursesWithMeetingsForTimetable(long timetableId);
+
+  @Query("SELECT * FROM period WHERE timetableId = :timetableId ORDER BY number")
+  public abstract List<PeriodEntity> findPeriodsForTimetable(long timetableId);
 
   @Query("SELECT * FROM timetable WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
   public abstract List<TimetableEntity> findRecycleBinTimetables();

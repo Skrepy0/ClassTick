@@ -1,12 +1,13 @@
 package com.skrepy.classtick;
 
+import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,9 +15,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
+import android.widget.PopupWindow;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -30,6 +30,7 @@ import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.ui.home.TimetableHomeUiState;
 import com.skrepy.classtick.ui.home.TimetableHomeViewModel;
+import com.skrepy.classtick.ui.settings.SettingsActivity;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -39,8 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
-  private static final int TIME_COLUMN_WIDTH_DP = 48;
-  private static final int DAY_COLUMN_WIDTH_DP = 43;
+  private static final int TIME_COLUMN_WIDTH_DP = 40;
   private static final int HEADER_HEIGHT_DP = 46;
   private static final int PERIOD_HEIGHT_DP = 64;
   private static final String[] DEFAULT_PERIOD_TIMES = {
@@ -121,7 +121,7 @@ public class MainActivity extends AppCompatActivity {
           pendingWeekDirection = 0;
           viewModel.goToCurrentWeek();
         });
-    findViewById(R.id.home_grid_scroll)
+    findViewById(R.id.home_days_container)
         .setOnTouchListener(
             (view, event) -> {
               if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -235,20 +235,24 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void showOverflowMenu(View anchor) {
-    PopupMenu popupMenu = new PopupMenu(this, anchor, Gravity.END);
-    MenuItem createTimetable = popupMenu.getMenu().add(R.string.menu_create_timetable);
-    MenuItem settings = popupMenu.getMenu().add(R.string.menu_settings);
-    createTimetable.setOnMenuItemClickListener(
-        item -> {
-          showCreateTimetableDialog();
-          return true;
-        });
-    settings.setOnMenuItemClickListener(
-        item -> {
-          Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_SHORT).show();
-          return true;
-        });
-    popupMenu.show();
+    View content = LayoutInflater.from(this).inflate(R.layout.popup_home_overflow, null, false);
+    PopupWindow popupWindow = new PopupWindow(content, -2, -2, true);
+    popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+    popupWindow.setOutsideTouchable(true);
+    popupWindow.setElevation(dp(8));
+    content.findViewById(R.id.popup_create_timetable)
+        .setOnClickListener(
+            view -> {
+              popupWindow.dismiss();
+              showCreateTimetableDialog();
+            });
+    content.findViewById(R.id.popup_settings)
+        .setOnClickListener(
+            view -> {
+              popupWindow.dismiss();
+              startActivity(new Intent(this, SettingsActivity.class));
+            });
+    popupWindow.showAsDropDown(anchor, 0, dp(4), Gravity.END);
   }
 
   private void showCreateTimetableDialog() {
@@ -312,6 +316,7 @@ public class MainActivity extends AppCompatActivity {
 
     LinearLayout grid = new LinearLayout(this);
     grid.setOrientation(LinearLayout.HORIZONTAL);
+    grid.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
     grid.addView(buildTimeColumn(periodCount, clockRangeRows, periodTimes));
     for (int dayIndex = 0; dayIndex < DAY_NAME_IDS.length; dayIndex++) {
       grid.addView(
@@ -349,7 +354,7 @@ public class MainActivity extends AppCompatActivity {
       Map<Integer, String> periodTimes) {
     LinearLayout column = new LinearLayout(this);
     column.setOrientation(LinearLayout.VERTICAL);
-    column.setLayoutParams(new LinearLayout.LayoutParams(dp(DAY_COLUMN_WIDTH_DP), -2));
+    column.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
     column.addView(createHeaderText(getString(DAY_NAME_IDS[dayOfWeek - 1])));
 
     int bodyHeight = dp((periodCount + clockRangeRows) * PERIOD_HEIGHT_DP);

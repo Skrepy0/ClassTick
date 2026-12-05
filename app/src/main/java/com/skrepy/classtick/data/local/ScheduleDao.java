@@ -6,8 +6,9 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.Relation;
-import androidx.room.Update;
 import androidx.room.Transaction;
+import androidx.room.Update;
+import java.util.ArrayList;
 import java.util.List;
 
 @Dao
@@ -15,11 +16,25 @@ public abstract class ScheduleDao {
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract long insertTimetable(TimetableEntity timetable);
 
+  @Update
+  public abstract int updateTimetable(TimetableEntity timetable);
+
+  @Update
+  public abstract int updateTimetables(List<TimetableEntity> timetables);
+
+  @Query("SELECT * FROM timetable WHERE deletedAt IS NULL ORDER BY archived, id")
+  public abstract List<TimetableEntity> findAllTimetables();
+
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract long insertPreset(TimetablePresetEntity preset);
 
   @Update
   public abstract int updatePreset(TimetablePresetEntity preset);
+
+  @Query(
+      "UPDATE timetable_preset SET name = :name, totalWeeks = :totalWeeks, updatedAt = :updatedAt WHERE id = :presetId")
+  public abstract int updatePresetDetails(
+      long presetId, String name, int totalWeeks, long updatedAt);
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract void insertPresetPeriods(List<TimetablePresetPeriodEntity> periods);
@@ -70,10 +85,10 @@ public abstract class ScheduleDao {
     replacePresetPeriods(preset.id, periods);
   }
 
-  static Integer remapPeriod(
-      Integer period, List<Integer> deletedNumbers, int oldPeriodCount) {
+  static Integer remapPeriod(Integer period, List<Integer> deletedNumbers, int oldPeriodCount) {
     if (period == null || period <= 0 || deletedNumbers.isEmpty()) return period;
-    if (!deletedNumbers.contains(period)) return period - countDeletedBefore(deletedNumbers, period);
+    if (!deletedNumbers.contains(period))
+      return period - countDeletedBefore(deletedNumbers, period);
     for (int next = period + 1; next <= oldPeriodCount; next++) {
       if (!deletedNumbers.contains(next)) {
         return next - countDeletedBefore(deletedNumbers, next);
@@ -110,6 +125,20 @@ public abstract class ScheduleDao {
   @Query("SELECT COUNT(*) FROM timetable WHERE presetId = :presetId")
   public abstract int countTimetablesUsingPreset(long presetId);
 
+  @Query(
+      "SELECT COUNT(*) FROM course_meeting cm "
+          + "INNER JOIN course c ON cm.courseId = c.id "
+          + "WHERE c.timetableId = :timetableId AND cm.mode = 'PERIODS' "
+          + "AND (cm.startPeriod > :periodCount OR cm.endPeriod > :periodCount)")
+  public abstract int countPeriodMeetingsOutsidePreset(long timetableId, int periodCount);
+
+  @Query(
+      "SELECT COUNT(*) FROM meeting_week mw "
+          + "INNER JOIN course_meeting cm ON mw.meetingId = cm.id "
+          + "INNER JOIN course c ON cm.courseId = c.id "
+          + "WHERE c.timetableId = :timetableId AND mw.weekNumber > :totalWeeks")
+  public abstract int countMeetingWeeksOutsideTotalWeeks(long timetableId, int totalWeeks);
+
   @Query("DELETE FROM timetable_preset_period WHERE presetId IN (:presetIds)")
   protected abstract int deletePresetPeriodsByIds(List<Long> presetIds);
 
@@ -133,11 +162,15 @@ public abstract class ScheduleDao {
     }
   }
 
-  @Query("UPDATE timetable SET presetId = :presetId, updatedAt = :updatedAt WHERE id = :timetableId")
+  @Query(
+      "UPDATE timetable SET presetId = :presetId, updatedAt = :updatedAt WHERE id = :timetableId")
   public abstract int bindTimetableToPreset(long timetableId, long presetId, long updatedAt);
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   protected abstract long insertPeriodInternal(PeriodEntity period);
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  protected abstract void insertPeriodsInternal(List<PeriodEntity> periods);
 
   public final long insertPeriod(PeriodEntity period) {
     if (period == null || period.number <= 0 || !period.hasValidTimeRange()) {
@@ -162,6 +195,68 @@ public abstract class ScheduleDao {
   @Insert(onConflict = OnConflictStrategy.ABORT)
   protected abstract void insertMeetingsInternal(List<CourseMeetingEntity> meetings);
 
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  protected abstract long insertMeetingInternal(CourseMeetingEntity meeting);
+
+  @Update
+  protected abstract int updateCourseInternal(CourseEntity course);
+
+  @Query("SELECT id FROM course_meeting WHERE courseId = :courseId")
+  protected abstract List<Long> findMeetingIdsForCourse(long courseId);
+
+  @Query("DELETE FROM meeting_week WHERE meetingId IN (:meetingIds)")
+  protected abstract int deleteMeetingWeeks(List<Long> meetingIds);
+
+  @Query("DELETE FROM course_meeting WHERE courseId = :courseId")
+  protected abstract int deleteMeetingsForCourse(long courseId);
+
+  @Query("DELETE FROM course WHERE id = :courseId")
+  public abstract int deleteCourse(long courseId);
+
+  @Transaction
+  public long saveCourse(
+      CourseEntity course, List<CourseMeetingEntity> meetings, List<List<Integer>> meetingWeeks) {
+    if (course == null
+        || course.name == null
+        || course.name.trim().isEmpty()
+        || !course.hasValidColor()
+        || meetings == null
+        || meetings.isEmpty()
+        || meetingWeeks == null
+        || meetingWeeks.size() != meetings.size()) {
+      throw new IllegalArgumentException("Invalid course");
+    }
+    for (int index = 0; index < meetings.size(); index++) {
+      if (meetings.get(index) == null
+          || !meetings.get(index).hasValidSchedule()
+          || meetingWeeks.get(index) == null
+          || meetingWeeks.get(index).isEmpty()) {
+        throw new IllegalArgumentException("Invalid course meeting");
+      }
+      for (Integer week : meetingWeeks.get(index)) {
+        if (week == null || week <= 0) throw new IllegalArgumentException("Invalid meeting week");
+      }
+    }
+    if (course.id == 0L) {
+      course.id = insertCourseInternal(course);
+    } else {
+      if (updateCourseInternal(course) == 0) throw new IllegalArgumentException("Unknown course");
+      List<Long> oldMeetingIds = findMeetingIdsForCourse(course.id);
+      if (!oldMeetingIds.isEmpty()) deleteMeetingWeeks(oldMeetingIds);
+      deleteMeetingsForCourse(course.id);
+    }
+    for (int index = 0; index < meetings.size(); index++) {
+      CourseMeetingEntity meeting = meetings.get(index);
+      meeting.courseId = course.id;
+      long meetingId = insertMeetingInternal(meeting);
+      List<MeetingWeekEntity> weeks = new java.util.ArrayList<>();
+      for (Integer week : meetingWeeks.get(index))
+        weeks.add(new MeetingWeekEntity(meetingId, week));
+      insertMeetingWeeksInternal(weeks);
+    }
+    return course.id;
+  }
+
   public final void insertMeetings(List<CourseMeetingEntity> meetings) {
     if (meetings == null
         || meetings.stream().anyMatch(meeting -> meeting == null || !meeting.hasValidSchedule())) {
@@ -178,6 +273,74 @@ public abstract class ScheduleDao {
       throw new IllegalArgumentException("Invalid meeting week");
     }
     insertMeetingWeeksInternal(weeks);
+  }
+
+  @Transaction
+  public long importTimetable(
+      TimetableEntity timetable,
+      List<CourseEntity> courses,
+      List<List<CourseMeetingEntity>> meetingsByCourse,
+      List<List<List<Integer>>> weeksByCourse) {
+    return importTimetable(timetable, new ArrayList<>(), courses, meetingsByCourse, weeksByCourse);
+  }
+
+  @Transaction
+  public long importTimetable(
+      TimetableEntity timetable,
+      List<PeriodEntity> periods,
+      List<CourseEntity> courses,
+      List<List<CourseMeetingEntity>> meetingsByCourse,
+      List<List<List<Integer>>> weeksByCourse) {
+    if (timetable == null
+        || periods == null
+        || courses == null
+        || meetingsByCourse == null
+        || weeksByCourse == null
+        || courses.size() != meetingsByCourse.size()
+        || courses.size() != weeksByCourse.size()) {
+      throw new IllegalArgumentException("Invalid timetable import");
+    }
+    long timetableId = insertTimetable(timetable);
+    if (!periods.isEmpty()) {
+      for (int index = 0; index < periods.size(); index++) {
+        PeriodEntity period = periods.get(index);
+        if (period == null || period.number != index + 1 || !period.hasValidTimeRange()) {
+          throw new IllegalArgumentException("Invalid timetable import period");
+        }
+        period.timetableId = timetableId;
+      }
+      insertPeriodsInternal(periods);
+    }
+    for (int courseIndex = 0; courseIndex < courses.size(); courseIndex++) {
+      CourseEntity course = courses.get(courseIndex);
+      List<CourseMeetingEntity> meetings = meetingsByCourse.get(courseIndex);
+      List<List<Integer>> meetingWeeks = weeksByCourse.get(courseIndex);
+      if (course == null
+          || meetings == null
+          || meetingWeeks == null
+          || meetings.isEmpty()
+          || meetings.size() != meetingWeeks.size()) {
+        throw new IllegalArgumentException("Invalid timetable import course");
+      }
+      course.timetableId = timetableId;
+      long courseId = insertCourseInternal(course);
+      for (int meetingIndex = 0; meetingIndex < meetings.size(); meetingIndex++) {
+        CourseMeetingEntity meeting = meetings.get(meetingIndex);
+        List<Integer> weeks = meetingWeeks.get(meetingIndex);
+        if (meeting == null || weeks == null || weeks.isEmpty()) {
+          throw new IllegalArgumentException("Invalid timetable import meeting");
+        }
+        meeting.courseId = courseId;
+        long meetingId = insertMeetingInternal(meeting);
+        List<MeetingWeekEntity> weekEntities = new ArrayList<>();
+        for (Integer week : weeks) {
+          if (week == null || week <= 0) throw new IllegalArgumentException("Invalid meeting week");
+          weekEntities.add(new MeetingWeekEntity(meetingId, week));
+        }
+        insertMeetingWeeksInternal(weekEntities);
+      }
+    }
+    return timetableId;
   }
 
   @Transaction

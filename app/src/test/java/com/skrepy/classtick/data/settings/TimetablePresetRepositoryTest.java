@@ -1,13 +1,12 @@
 package com.skrepy.classtick.data.settings;
 
-import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import org.junit.Test;
-
+import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import java.util.Arrays;
 import java.util.Collections;
+import org.junit.Test;
 
 public class TimetablePresetRepositoryTest {
   @Test
@@ -33,19 +32,22 @@ public class TimetablePresetRepositoryTest {
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> repository.createPreset(
-            "午间", 16,
-            Arrays.asList(
-                new TimetablePresetRepository.PeriodDraft(1, "08:00", "08:45"),
-                new TimetablePresetRepository.PeriodDraft(3, "09:00", "09:45"))));
+        () ->
+            repository.createPreset(
+                "午间",
+                16,
+                Arrays.asList(
+                    new TimetablePresetRepository.PeriodDraft(1, "08:00", "08:45"),
+                    new TimetablePresetRepository.PeriodDraft(3, "09:00", "09:45"))));
     assertThrows(
         IllegalArgumentException.class,
-        () -> repository.createPreset(
-            "午间", 16,
-            Collections.singletonList(
-                new TimetablePresetRepository.PeriodDraft(1, "09:00", "08:45"))));
-    assertTrue(
-        new TimetablePresetRepository.PeriodDraft(1, "08:00", "08:45").hasValidTimeRange());
+        () ->
+            repository.createPreset(
+                "午间",
+                16,
+                Collections.singletonList(
+                    new TimetablePresetRepository.PeriodDraft(1, "09:00", "08:45"))));
+    assertTrue(new TimetablePresetRepository.PeriodDraft(1, "08:00", "08:45").hasValidTimeRange());
   }
 
   @Test
@@ -54,8 +56,11 @@ public class TimetablePresetRepositoryTest {
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> TimetablePresetRepository.validateDeletionRequest(
-            Collections.singletonList(builtIn), Collections.emptyList(), Collections.singletonList(1L)));
+        () ->
+            TimetablePresetRepository.validateDeletionRequest(
+                Collections.singletonList(builtIn),
+                Collections.emptyList(),
+                Collections.singletonList(1L)));
   }
 
   @Test
@@ -64,8 +69,11 @@ public class TimetablePresetRepositoryTest {
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> TimetablePresetRepository.validateDeletionRequest(
-            Collections.singletonList(userPreset), Collections.singletonList(2L), Collections.singletonList(2L)));
+        () ->
+            TimetablePresetRepository.validateDeletionRequest(
+                Collections.singletonList(userPreset),
+                Collections.singletonList(2L),
+                Collections.singletonList(2L)));
   }
 
   @Test
@@ -75,8 +83,9 @@ public class TimetablePresetRepositoryTest {
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> TimetablePresetRepository.validateDeletionRequest(
-            Arrays.asList(deletable, builtIn), Collections.emptyList(), Arrays.asList(2L, 1L)));
+        () ->
+            TimetablePresetRepository.validateDeletionRequest(
+                Arrays.asList(deletable, builtIn), Collections.emptyList(), Arrays.asList(2L, 1L)));
   }
 
   private static TimetablePresetEntity preset(long id, String name, boolean builtIn) {

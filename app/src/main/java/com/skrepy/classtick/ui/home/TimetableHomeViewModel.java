@@ -35,6 +35,8 @@ public final class TimetableHomeViewModel extends ViewModel {
   private int totalWeeks = 1;
   @Nullable private Long activeTimetableId;
   @Nullable private String activeStartDate;
+  private boolean showAllCourses;
+  private boolean showAllCoursesLoaded;
   private boolean cleared;
 
   public TimetableHomeViewModel(
@@ -42,7 +44,24 @@ public final class TimetableHomeViewModel extends ViewModel {
       SchedulePreferencesStore preferencesStore,
       Executor executor,
       Clock clock) {
-    this(repository::load, repository::createTimetable, preferencesStore, executor, clock);
+    this(
+        new TimetableHomeRepository.Loader() {
+          @Override
+          public TimetableHomeSnapshot load(
+              @Nullable Long preferredTimetableId, int requestedWeek) {
+            return repository.load(preferredTimetableId, requestedWeek);
+          }
+
+          @Override
+          public TimetableHomeSnapshot loadAll(
+              @Nullable Long preferredTimetableId, int requestedWeek) {
+            return repository.loadAll(preferredTimetableId, requestedWeek);
+          }
+        },
+        repository::createTimetable,
+        preferencesStore,
+        executor,
+        clock);
   }
 
   public TimetableHomeViewModel(
@@ -77,6 +96,24 @@ public final class TimetableHomeViewModel extends ViewModel {
     return uiState;
   }
 
+  public boolean isShowingAllCourses() {
+    return showAllCourses;
+  }
+
+  public void setShowAllCourses(boolean showAll) {
+    if (cleared || (showAllCoursesLoaded && showAllCourses == showAll)) {
+      return;
+    }
+    showAllCourses = showAll;
+    showAllCoursesLoaded = true;
+    preferencesStore.writeShowAllCourses(showAll);
+    if (activeTimetableId == null) {
+      load();
+    } else {
+      loadForWeek(currentWeek);
+    }
+  }
+
   public void load() {
     if (cleared) {
       return;
@@ -93,9 +130,27 @@ public final class TimetableHomeViewModel extends ViewModel {
                 new SchedulePreferencesStore.LastViewedWeekCallback() {
                   @Override
                   public void onLoaded(@Nullable Integer weekNumber) {
-                    if (!cleared) {
+                    if (cleared) return;
+                    if (showAllCoursesLoaded) {
                       loadSnapshot(timetableId, weekNumber);
+                      return;
                     }
+                    preferencesStore.readShowAllCourses(
+                        new SchedulePreferencesStore.ShowAllCoursesCallback() {
+                          @Override
+                          public void onLoaded(boolean persistedShowAllCourses) {
+                            if (!cleared) {
+                              showAllCourses = persistedShowAllCourses;
+                              showAllCoursesLoaded = true;
+                              loadSnapshot(timetableId, weekNumber);
+                            }
+                          }
+
+                          @Override
+                          public void onError(Throwable error) {
+                            publishError(error);
+                          }
+                        });
                   }
 
                   @Override
@@ -176,7 +231,7 @@ public final class TimetableHomeViewModel extends ViewModel {
         () -> {
           try {
             TimetableHomeSnapshot initial =
-                repository.load(timetableId, persistedWeek == null ? 1 : persistedWeek);
+                loadFromRepository(timetableId, persistedWeek == null ? 1 : persistedWeek);
             if (initial.timetable == null) {
               publishSnapshot(initial);
               return;
@@ -188,7 +243,7 @@ public final class TimetableHomeViewModel extends ViewModel {
             TimetableHomeSnapshot snapshot =
                 requestedWeek == initial.weekNumber
                     ? initial
-                    : repository.load(timetableId, requestedWeek);
+                    : loadFromRepository(timetableId, requestedWeek);
             if (snapshot.replacedPreferredTimetable
                 && snapshot.timetable != null
                 && timetableId != null) {
@@ -208,12 +263,18 @@ public final class TimetableHomeViewModel extends ViewModel {
     execute(
         () -> {
           try {
-            TimetableHomeSnapshot snapshot = repository.load(activeTimetableId, requestedWeek);
+            TimetableHomeSnapshot snapshot = loadFromRepository(activeTimetableId, requestedWeek);
             publishSnapshot(snapshot);
           } catch (Throwable error) {
             publishError(error);
           }
         });
+  }
+
+  private TimetableHomeSnapshot loadFromRepository(@Nullable Long timetableId, int requestedWeek) {
+    return showAllCourses
+        ? repository.loadAll(timetableId, requestedWeek)
+        : repository.load(timetableId, requestedWeek);
   }
 
   private void execute(Runnable task) {

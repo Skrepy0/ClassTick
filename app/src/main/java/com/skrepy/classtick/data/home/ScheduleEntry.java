@@ -6,6 +6,7 @@ public final class ScheduleEntry {
   public final long courseId;
   public final String courseName;
   public final String color;
+  @Nullable public final String category;
   @Nullable public final String teacher;
   @Nullable public final String location;
   @Nullable public final String remarks;
@@ -35,9 +36,46 @@ public final class ScheduleEntry {
       @Nullable String endTime,
       @Nullable String periodLabel,
       @Nullable String displayTime) {
+    this(
+        courseId,
+        courseName,
+        color,
+        null,
+        teacher,
+        location,
+        remarks,
+        weekNumber,
+        dayOfWeek,
+        timeMode,
+        startPeriod,
+        endPeriod,
+        startTime,
+        endTime,
+        periodLabel,
+        displayTime);
+  }
+
+  public ScheduleEntry(
+      long courseId,
+      String courseName,
+      String color,
+      @Nullable String category,
+      @Nullable String teacher,
+      @Nullable String location,
+      @Nullable String remarks,
+      int weekNumber,
+      int dayOfWeek,
+      String timeMode,
+      @Nullable Integer startPeriod,
+      @Nullable Integer endPeriod,
+      @Nullable String startTime,
+      @Nullable String endTime,
+      @Nullable String periodLabel,
+      @Nullable String displayTime) {
     this.courseId = courseId;
     this.courseName = courseName;
     this.color = color;
+    this.category = category;
     this.teacher = teacher;
     this.location = location;
     this.remarks = remarks;

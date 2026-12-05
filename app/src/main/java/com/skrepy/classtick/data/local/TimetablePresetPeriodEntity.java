@@ -16,7 +16,9 @@ import androidx.room.PrimaryKey;
             onDelete = ForeignKey.CASCADE),
     indices = {
       @Index(value = {"presetId"}),
-      @Index(value = {"presetId", "number"}, unique = true)
+      @Index(
+          value = {"presetId", "number"},
+          unique = true)
     })
 public class TimetablePresetPeriodEntity {
   @PrimaryKey(autoGenerate = true)

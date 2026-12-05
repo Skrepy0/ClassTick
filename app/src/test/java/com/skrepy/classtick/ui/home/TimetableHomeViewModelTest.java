@@ -163,6 +163,52 @@ public class TimetableHomeViewModelTest {
     assertTrue(error.message.contains("database unavailable"));
   }
 
+  @Test
+  public void showAllCoursesUsesRepositoryAllWeeksLoader() {
+    final int[] allLoads = {0};
+    TimetableHomeRepository.Loader loader =
+        new TimetableHomeRepository.Loader() {
+          @Override
+          public TimetableHomeSnapshot load(
+              @Nullable Long preferredTimetableId, int requestedWeek) {
+            return snapshotForWeek(requestedWeek, 16, twoEntries());
+          }
+
+          @Override
+          public TimetableHomeSnapshot loadAll(
+              @Nullable Long preferredTimetableId, int requestedWeek) {
+            allLoads[0]++;
+            return snapshotForWeek(requestedWeek, 16, twoEntries());
+          }
+        };
+    TimetableHomeViewModel viewModel =
+        new TimetableHomeViewModel(
+            loader, new PreferencesWithWeek(1), DIRECT_EXECUTOR, FIXED_CLOCK);
+
+    viewModel.load();
+    viewModel.setShowAllCourses(true);
+
+    assertTrue(viewModel.isShowingAllCourses());
+    assertEquals(1, allLoads[0]);
+  }
+
+  @Test
+  public void showAllCoursesPreferenceIsRestoredOnReload() {
+    PreferencesWithWeek preferences = new PreferencesWithWeek(1);
+    TimetableHomeViewModel viewModel =
+        newViewModel(snapshotForWeek(1, 16, twoEntries()), preferences);
+
+    viewModel.load();
+    viewModel.setShowAllCourses(true);
+    assertTrue(viewModel.isShowingAllCourses());
+
+    TimetableHomeViewModel reloaded =
+        newViewModel(snapshotForWeek(1, 16, twoEntries()), preferences);
+    reloaded.load();
+
+    assertTrue(reloaded.isShowingAllCourses());
+  }
+
   private static TimetableHomeViewModel newViewModel(
       TimetableHomeSnapshot snapshot, PreferencesWithWeek preferences) {
     TimetableHomeRepository.Loader loader =
@@ -235,6 +281,7 @@ public class TimetableHomeViewModelTest {
     @Nullable private final Long timetableId;
 
     @Nullable private Long writtenTimetableId;
+    private boolean showAllCourses;
 
     private PreferencesWithWeek(@Nullable Integer week) {
       this(1L, week);
@@ -258,6 +305,16 @@ public class TimetableHomeViewModelTest {
     @Override
     public void writeActiveTimetableId(long timetableId) {
       writtenTimetableId = timetableId;
+    }
+
+    @Override
+    public void readShowAllCourses(ShowAllCoursesCallback callback) {
+      callback.onLoaded(showAllCourses);
+    }
+
+    @Override
+    public void writeShowAllCourses(boolean showAllCourses) {
+      this.showAllCourses = showAllCourses;
     }
   }
 }

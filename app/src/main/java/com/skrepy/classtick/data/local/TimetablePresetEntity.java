@@ -8,13 +8,19 @@ import androidx.room.PrimaryKey;
 
 @Entity(
     tableName = "timetable_preset",
-    indices = {@Index(value = {"name"}, unique = true)})
+    indices = {
+      @Index(
+          value = {"name"},
+          unique = true)
+    })
 public class TimetablePresetEntity {
   @PrimaryKey(autoGenerate = true)
   public long id;
 
   @ColumnInfo(collate = ColumnInfo.NOCASE)
-  @NonNull public String name;
+  @NonNull
+  public String name;
+
   public int totalWeeks;
   public boolean builtIn;
   public long createdAt;

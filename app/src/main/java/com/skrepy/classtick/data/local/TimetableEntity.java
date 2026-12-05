@@ -6,7 +6,9 @@ import androidx.room.Ignore;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
-@Entity(tableName = "timetable", indices = {@Index(value = {"presetId"})})
+@Entity(
+    tableName = "timetable",
+    indices = {@Index(value = {"presetId"})})
 public class TimetableEntity {
   @PrimaryKey(autoGenerate = true)
   public long id;
@@ -45,8 +47,21 @@ public class TimetableEntity {
       @Nullable Long purgeAt,
       long createdAt,
       long updatedAt) {
-    this(id, 0L, name, description, startDate, totalWeeks, weekStartDay, accentColor, iconKey,
-        archived, deletedAt, purgeAt, createdAt, updatedAt);
+    this(
+        id,
+        0L,
+        name,
+        description,
+        startDate,
+        totalWeeks,
+        weekStartDay,
+        accentColor,
+        iconKey,
+        archived,
+        deletedAt,
+        purgeAt,
+        createdAt,
+        updatedAt);
   }
 
   public TimetableEntity(

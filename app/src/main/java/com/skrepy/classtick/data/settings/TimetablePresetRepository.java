@@ -3,7 +3,6 @@ package com.skrepy.classtick.data.settings;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -33,8 +32,7 @@ public final class TimetablePresetRepository {
         scheduleDao.insertPresetWithPeriods(preset, toEntities(0L, periods)));
   }
 
-  public void updatePreset(
-      long presetId, String name, int totalWeeks, List<PeriodDraft> periods) {
+  public void updatePreset(long presetId, String name, int totalWeeks, List<PeriodDraft> periods) {
     TimetablePresetEntity existing = requirePreset(presetId);
     String normalizedName = validate(name, totalWeeks, periods);
     if (existing.builtIn && !existing.name.equals(normalizedName)) {
@@ -48,6 +46,20 @@ public final class TimetablePresetRepository {
     existing.updatedAt = System.currentTimeMillis();
     scheduleDao.updatePresetWithPeriodsAndRemapMeetings(
         existing, toEntities(presetId, periods), deletedNumbers, existingSnapshot.periods.size());
+  }
+
+  public void updatePresetDetails(long presetId, String name, int totalWeeks) {
+    TimetablePresetEntity existing = requirePreset(presetId);
+    String normalizedName = validateDetails(name, totalWeeks);
+    if (existing.builtIn && !existing.name.equals(normalizedName)) {
+      throw new IllegalArgumentException("Built-in preset cannot be renamed");
+    }
+    ensureNameAvailable(normalizedName, presetId);
+    if (scheduleDao.updatePresetDetails(
+            presetId, normalizedName, totalWeeks, System.currentTimeMillis())
+        == 0) {
+      throw new IllegalArgumentException("Unknown preset");
+    }
   }
 
   public void bindTimetablePreset(long timetableId, long presetId) {
@@ -88,15 +100,20 @@ public final class TimetablePresetRepository {
 
   static void validateDeletionRequest(
       List<TimetablePresetEntity> presets, List<Long> boundPresetIds, List<Long> requestedIds) {
-    if (requestedIds == null || requestedIds.isEmpty() || presets == null
+    if (requestedIds == null
+        || requestedIds.isEmpty()
+        || presets == null
         || presets.size() != requestedIds.size()) {
       throw new IllegalArgumentException("Unknown preset");
     }
     for (int index = 0; index < requestedIds.size(); index++) {
       Long requestedId = requestedIds.get(index);
       TimetablePresetEntity preset = presets.get(index);
-      if (requestedId == null || preset == null || preset.id != requestedId
-          || preset.builtIn || boundPresetIds.contains(requestedId)) {
+      if (requestedId == null
+          || preset == null
+          || preset.id != requestedId
+          || preset.builtIn
+          || boundPresetIds.contains(requestedId)) {
         throw new IllegalArgumentException("Preset cannot be deleted");
       }
       for (int previous = 0; previous < index; previous++) {
@@ -129,12 +146,7 @@ public final class TimetablePresetRepository {
   }
 
   private static String validate(String name, int totalWeeks, List<PeriodDraft> periods) {
-    if (name == null || name.trim().isEmpty() || name.trim().length() > 80) {
-      throw new IllegalArgumentException("Invalid preset name");
-    }
-    if (totalWeeks < MIN_WEEKS || totalWeeks > MAX_WEEKS) {
-      throw new IllegalArgumentException("Invalid total weeks");
-    }
+    String normalizedName = validateDetails(name, totalWeeks);
     if (periods == null || periods.isEmpty()) {
       throw new IllegalArgumentException("At least one period is required");
     }
@@ -143,6 +155,16 @@ public final class TimetablePresetRepository {
       if (period == null || period.number != index + 1 || !period.hasValidTimeRange()) {
         throw new IllegalArgumentException("Periods must be contiguous and valid");
       }
+    }
+    return normalizedName;
+  }
+
+  private static String validateDetails(String name, int totalWeeks) {
+    if (name == null || name.trim().isEmpty() || name.trim().length() > 80) {
+      throw new IllegalArgumentException("Invalid preset name");
+    }
+    if (totalWeeks < MIN_WEEKS || totalWeeks > MAX_WEEKS) {
+      throw new IllegalArgumentException("Invalid total weeks");
     }
     return name.trim();
   }
@@ -200,8 +222,7 @@ public final class TimetablePresetRepository {
     }
 
     private static int toMinutes(String value) {
-      return Integer.parseInt(value.substring(0, 2)) * 60
-          + Integer.parseInt(value.substring(3, 5));
+      return Integer.parseInt(value.substring(0, 2)) * 60 + Integer.parseInt(value.substring(3, 5));
     }
   }
 
@@ -209,8 +230,7 @@ public final class TimetablePresetRepository {
     public final TimetablePresetEntity preset;
     public final List<TimetablePresetPeriodEntity> periods;
 
-    public PresetSnapshot(
-        TimetablePresetEntity preset, List<TimetablePresetPeriodEntity> periods) {
+    public PresetSnapshot(TimetablePresetEntity preset, List<TimetablePresetPeriodEntity> periods) {
       this.preset = preset;
       this.periods = Collections.unmodifiableList(new ArrayList<>(periods));
     }

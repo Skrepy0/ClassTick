@@ -6,6 +6,7 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.Relation;
+import androidx.room.Update;
 import androidx.room.Transaction;
 import java.util.List;
 
@@ -13,6 +14,41 @@ import java.util.List;
 public abstract class ScheduleDao {
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract long insertTimetable(TimetableEntity timetable);
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  public abstract long insertPreset(TimetablePresetEntity preset);
+
+  @Update
+  public abstract int updatePreset(TimetablePresetEntity preset);
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  public abstract void insertPresetPeriods(List<TimetablePresetPeriodEntity> periods);
+
+  @Query("SELECT * FROM timetable_preset ORDER BY builtIn DESC, name COLLATE NOCASE")
+  public abstract List<TimetablePresetEntity> findAllPresets();
+
+  @Query("SELECT * FROM timetable_preset WHERE id = :presetId")
+  public abstract TimetablePresetEntity findPresetById(long presetId);
+
+  @Query("SELECT * FROM timetable_preset WHERE builtIn = 1 LIMIT 1")
+  public abstract TimetablePresetEntity findBuiltInPreset();
+
+  @Query("SELECT * FROM timetable_preset_period WHERE presetId = :presetId ORDER BY number")
+  public abstract List<TimetablePresetPeriodEntity> findPresetPeriods(long presetId);
+
+  @Query("DELETE FROM timetable_preset_period WHERE presetId = :presetId")
+  protected abstract int deletePresetPeriods(long presetId);
+
+  @Transaction
+  public void replacePresetPeriods(long presetId, List<TimetablePresetPeriodEntity> periods) {
+    deletePresetPeriods(presetId);
+    if (periods != null && !periods.isEmpty()) {
+      insertPresetPeriods(periods);
+    }
+  }
+
+  @Query("UPDATE timetable SET presetId = :presetId, updatedAt = :updatedAt WHERE id = :timetableId")
+  public abstract int bindTimetableToPreset(long timetableId, long presetId, long updatedAt);
 
   @Insert(onConflict = OnConflictStrategy.ABORT)
   protected abstract long insertPeriodInternal(PeriodEntity period);

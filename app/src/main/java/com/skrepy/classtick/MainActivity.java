@@ -240,13 +240,15 @@ public class MainActivity extends AppCompatActivity {
     popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
     popupWindow.setOutsideTouchable(true);
     popupWindow.setElevation(dp(8));
-    content.findViewById(R.id.popup_create_timetable)
+    content
+        .findViewById(R.id.popup_create_timetable)
         .setOnClickListener(
             view -> {
               popupWindow.dismiss();
               showCreateTimetableDialog();
             });
-    content.findViewById(R.id.popup_settings)
+    content
+        .findViewById(R.id.popup_settings)
         .setOnClickListener(
             view -> {
               popupWindow.dismiss();

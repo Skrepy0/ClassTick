@@ -28,6 +28,7 @@ public class TimetableHomeLayoutInstrumentedTest {
     assertNotNull(root.findViewById(R.id.home_week_range));
     assertNotNull(root.findViewById(R.id.home_previous_week));
     assertNotNull(root.findViewById(R.id.home_next_week));
+    assertNotNull(root.findViewById(R.id.home_show_all_courses));
     assertNotNull(root.findViewById(R.id.home_days_container));
     assertNotNull(root.findViewById(R.id.home_empty_state));
     assertNotNull(root.findViewById(R.id.home_create_timetable));

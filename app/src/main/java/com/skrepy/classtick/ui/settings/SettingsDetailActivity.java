@@ -46,7 +46,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private boolean managingPresets;
   private boolean editingBuiltIn;
   private final Set<Long> selectedPresetIds = new HashSet<>();
-  private List<TimetablePresetEntity> currentPresets = new ArrayList<>();
   private int listLoadGeneration;
   private EditText nameInput;
   private EditText weeksInput;
@@ -160,7 +159,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     errorText.setTextColor(getColor(R.color.settings_muted));
     errorText.setTextSize(14);
     content.addView(errorText, fullParams(4));
-    currentPresets = new ArrayList<>(presets);
     for (int index = 0; index < presets.size(); index++) {
       addPresetCard(presets.get(index), periodCounts.get(index));
     }

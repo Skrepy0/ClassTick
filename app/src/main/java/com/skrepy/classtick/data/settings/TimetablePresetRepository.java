@@ -57,6 +57,11 @@ public final class TimetablePresetRepository {
     }
   }
 
+  public boolean isPresetReferenced(long presetId) {
+    requirePreset(presetId);
+    return scheduleDao.countTimetablesUsingPreset(presetId) > 0;
+  }
+
   public void deletePreset(long presetId) {
     deletePresets(Collections.singletonList(presetId));
   }

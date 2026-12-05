@@ -48,6 +48,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private boolean managingPresets;
   private boolean editingBuiltIn;
   private final Set<Long> selectedPresetIds = new HashSet<>();
+  private Set<Long> referencedPresetIds = new HashSet<>();
+  private Set<Long> selectablePresetIds = new HashSet<>();
   private int listLoadGeneration;
   private EditText nameInput;
   private EditText weeksInput;
@@ -141,11 +143,19 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       try {
         List<TimetablePresetEntity> presets = presetRepository.listPresets();
         List<Integer> periodCounts = new ArrayList<>();
+        Set<Long> referencedIds = new HashSet<>();
         for (TimetablePresetEntity preset : presets) {
           periodCounts.add(presetRepository.loadPreset(preset.id).periods.size());
+          if (presetRepository.isPresetReferenced(preset.id)) referencedIds.add(preset.id);
         }
         runOnUiThread(() -> {
-          if (generation == listLoadGeneration) displayPresetList(presets, periodCounts);
+          if (generation == listLoadGeneration) {
+            referencedPresetIds = new HashSet<>(referencedIds);
+            selectablePresetIds = new HashSet<>(
+                TimetablePresetSelection.selectableIds(presets, referencedPresetIds));
+            selectedPresetIds.retainAll(selectablePresetIds);
+            displayPresetList(presets, periodCounts);
+          }
         });
       } catch (RuntimeException error) {
         runOnUiThread(() -> {
@@ -186,10 +196,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     CheckBox check = card.findViewById(R.id.timetable_preset_check);
     ImageButton delete = card.findViewById(R.id.timetable_preset_delete);
     View arrow = card.findViewById(R.id.timetable_preset_arrow);
+    boolean selectable = selectablePresetIds.contains(preset.id);
     check.setVisibility(managingPresets ? View.VISIBLE : View.GONE);
     check.setChecked(selectedPresetIds.contains(preset.id));
-    check.setEnabled(!preset.builtIn);
-    delete.setVisibility(managingPresets || preset.builtIn ? View.GONE : View.VISIBLE);
+    check.setEnabled(selectable);
+    delete.setVisibility(managingPresets || !selectable ? View.GONE : View.VISIBLE);
     arrow.setVisibility(managingPresets ? View.GONE : View.VISIBLE);
     check.setOnClickListener(view -> {
       if (check.isChecked()) selectedPresetIds.add(preset.id); else selectedPresetIds.remove(preset.id);
@@ -198,7 +209,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     card.setContentDescription(displayName);
     card.setOnClickListener(view -> {
       if (managingPresets) {
-        if (!preset.builtIn) {
+        if (selectable) {
           boolean checked = !check.isChecked();
           check.setChecked(checked);
           if (checked) selectedPresetIds.add(preset.id); else selectedPresetIds.remove(preset.id);

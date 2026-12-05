@@ -91,4 +91,15 @@
     <string name="settings_timetable_selection_count">%1$d selected</string>
     <string name="settings_timetable_delete_protected">This preset cannot be deleted.</string>
     <string name="settings_timetable_no_selection">Select at least one preset.</string>
+    <string name="settings_timetable_select_all">Select all</string>
+    <string name="settings_timetable_delete_single_title">Delete preset?</string>
+    <string name="settings_timetable_delete_single_message">Delete “%1$s”? This cannot be undone.</string>
+    <string name="settings_timetable_delete_batch_title">Delete selected presets?</string>
+    <string name="settings_timetable_delete_batch_message">Delete %1$d selected presets? This cannot be undone.</string>
+    <string name="settings_timetable_delete_period_title">Delete period?</string>
+    <string name="settings_timetable_delete_period_message">Delete period %1$d and renumber the remaining periods?</string>
+    <string name="settings_timetable_delete_action">Delete</string>
+    <string name="settings_timetable_discard_title">Discard changes?</string>
+    <string name="settings_timetable_discard_message">Your unsaved changes will be lost.</string>
+    <string name="settings_timetable_discard_action">Discard</string>
 </resources>

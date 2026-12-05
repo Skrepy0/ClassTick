@@ -91,4 +91,15 @@
     <string name="settings_timetable_selection_count">已选择 %1$d 项</string>
     <string name="settings_timetable_delete_protected">该预设不能删除。</string>
     <string name="settings_timetable_no_selection">请至少选择一个预设。</string>
+    <string name="settings_timetable_select_all">全选</string>
+    <string name="settings_timetable_delete_single_title">删除课表预设？</string>
+    <string name="settings_timetable_delete_single_message">确定删除“%1$s”吗？删除后无法恢复。</string>
+    <string name="settings_timetable_delete_batch_title">删除所选课表预设？</string>
+    <string name="settings_timetable_delete_batch_message">确定删除已选择的 %1$d 个预设吗？删除后无法恢复。</string>
+    <string name="settings_timetable_delete_period_title">删除节次？</string>
+    <string name="settings_timetable_delete_period_message">确定删除第 %1$d 节并重新编号剩余节次吗？</string>
+    <string name="settings_timetable_delete_action">删除</string>
+    <string name="settings_timetable_discard_title">放弃更改？</string>
+    <string name="settings_timetable_discard_message">尚未保存的更改将会丢失。</string>
+    <string name="settings_timetable_discard_action">放弃</string>
 </resources>

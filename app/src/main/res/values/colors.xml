@@ -2,4 +2,13 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="settings_background">#FFF8EC</color>
+    <color name="settings_card">#FFFEF7</color>
+    <color name="settings_text">#242019</color>
+    <color name="settings_muted">#625B50</color>
+    <color name="settings_accent">#806500</color>
+    <color name="settings_icon_yellow">#FFFFD8</color>
+    <color name="settings_icon_green">#D7F4D5</color>
+    <color name="settings_icon_blue">#D8EDFF</color>
+    <color name="settings_icon_lilac">#EEE1FF</color>
 </resources>

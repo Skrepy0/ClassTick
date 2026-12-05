@@ -35,6 +35,12 @@ public class SchedulePreferencesStore {
     void onError(Throwable error);
   }
 
+  public interface LocaleModeCallback {
+    void onLoaded(@Nullable String mode);
+
+    void onError(Throwable error);
+  }
+
   private static volatile DataStore<Preferences> dataStore;
   private final Executor executor;
   @Nullable private final ExecutorService executorService;
@@ -62,6 +68,39 @@ public class SchedulePreferencesStore {
     read(
         preferences -> callback.onLoaded(preferences.get(SchedulePreferences.LAST_VIEWED_WEEK)),
         callback::onError);
+  }
+
+  public void readLocaleMode(LocaleModeCallback callback) {
+    read(
+        preferences -> callback.onLoaded(preferences.get(SchedulePreferences.LOCALE_MODE)),
+        callback::onError);
+  }
+
+  public void writeLocaleMode(String mode) {
+    if (!SchedulePreferences.isSupportedLocaleMode(mode)) {
+      return;
+    }
+    try {
+      executor.execute(
+          () -> {
+            try {
+              update(
+                  new Function2<Preferences, Continuation<? super Preferences>, Object>() {
+                    @Override
+                    public Object invoke(
+                        Preferences preferences, Continuation<? super Preferences> continuation) {
+                      MutablePreferences mutablePreferences = preferences.toMutablePreferences();
+                      mutablePreferences.set(SchedulePreferences.LOCALE_MODE, mode);
+                      return mutablePreferences.toPreferences();
+                    }
+                  });
+            } catch (Throwable ignored) {
+              // Preference persistence must not crash the settings screen.
+            }
+          });
+    } catch (RejectedExecutionException ignored) {
+      // The owning Activity may have already been destroyed.
+    }
   }
 
   public void writeActiveTimetableId(long timetableId) {

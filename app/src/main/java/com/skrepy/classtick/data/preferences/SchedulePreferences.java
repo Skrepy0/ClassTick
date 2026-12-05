@@ -21,6 +21,13 @@ public final class SchedulePreferences {
       PreferencesKeys.intKey("recycle_bin_retention_days");
 
   public static final int DEFAULT_RECYCLE_BIN_RETENTION_DAYS = 30;
+  public static final String LOCALE_SYSTEM = "SYSTEM";
+  public static final String LOCALE_ZH_CN = "ZH_CN";
+  public static final String LOCALE_EN = "EN";
+
+  public static boolean isSupportedLocaleMode(String mode) {
+    return LOCALE_SYSTEM.equals(mode) || LOCALE_ZH_CN.equals(mode) || LOCALE_EN.equals(mode);
+  }
 
   private SchedulePreferences() {}
 }

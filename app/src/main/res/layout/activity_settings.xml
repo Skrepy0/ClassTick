@@ -59,7 +59,6 @@
             android:textSize="18sp"
             android:textStyle="bold" />
         <include layout="@layout/item_settings_row_timetable" />
-        <include layout="@layout/item_settings_row_structure" />
 
         <TextView
             android:layout_width="match_parent"

@@ -55,7 +55,6 @@ public final class SettingsActivity extends AppCompatActivity {
     bindRow(R.id.settings_language_row, SECTION_LANGUAGE);
     bindRow(R.id.settings_interface_row, SECTION_INTERFACE);
     bindRow(R.id.settings_timetable_row, SECTION_TIMETABLE);
-    bindRow(R.id.settings_structure_row, SECTION_STRUCTURE);
     bindRow(R.id.settings_data_row, SECTION_DATA);
     bindRow(R.id.settings_about_row, SECTION_ABOUT);
   }

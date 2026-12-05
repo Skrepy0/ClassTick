@@ -42,6 +42,59 @@ public abstract class ScheduleDao {
     replacePresetPeriods(preset.id, periods);
   }
 
+  @Query(
+      "SELECT cm.* FROM course_meeting cm "
+          + "INNER JOIN course c ON cm.courseId = c.id "
+          + "INNER JOIN timetable t ON c.timetableId = t.id "
+          + "WHERE t.presetId = :presetId AND cm.mode = 'PERIODS'")
+  protected abstract List<CourseMeetingEntity> findPeriodMeetingsForPreset(long presetId);
+
+  @Update
+  protected abstract void updateMeetings(List<CourseMeetingEntity> meetings);
+
+  @Transaction
+  public void updatePresetWithPeriodsAndRemapMeetings(
+      TimetablePresetEntity preset,
+      List<TimetablePresetPeriodEntity> periods,
+      List<Integer> deletedNumbers,
+      int oldPeriodCount) {
+    updatePreset(preset);
+    if (deletedNumbers != null && !deletedNumbers.isEmpty()) {
+      List<CourseMeetingEntity> meetings = findPeriodMeetingsForPreset(preset.id);
+      for (CourseMeetingEntity meeting : meetings) {
+        meeting.startPeriod = remapPeriod(meeting.startPeriod, deletedNumbers, oldPeriodCount);
+        meeting.endPeriod = remapPeriod(meeting.endPeriod, deletedNumbers, oldPeriodCount);
+      }
+      if (!meetings.isEmpty()) updateMeetings(meetings);
+    }
+    replacePresetPeriods(preset.id, periods);
+  }
+
+  static Integer remapPeriod(
+      Integer period, List<Integer> deletedNumbers, int oldPeriodCount) {
+    if (period == null || period <= 0 || deletedNumbers.isEmpty()) return period;
+    if (!deletedNumbers.contains(period)) return period - countDeletedBefore(deletedNumbers, period);
+    for (int next = period + 1; next <= oldPeriodCount; next++) {
+      if (!deletedNumbers.contains(next)) {
+        return next - countDeletedBefore(deletedNumbers, next);
+      }
+    }
+    for (int previous = period - 1; previous > 0; previous--) {
+      if (!deletedNumbers.contains(previous)) {
+        return previous - countDeletedBefore(deletedNumbers, previous);
+      }
+    }
+    return 1;
+  }
+
+  private static int countDeletedBefore(List<Integer> deletedNumbers, int period) {
+    int count = 0;
+    for (Integer deleted : deletedNumbers) {
+      if (deleted < period) count++;
+    }
+    return count;
+  }
+
   @Query("SELECT * FROM timetable_preset ORDER BY builtIn DESC, name COLLATE NOCASE")
   public abstract List<TimetablePresetEntity> findAllPresets();
 

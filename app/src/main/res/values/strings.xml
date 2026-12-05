@@ -48,6 +48,7 @@
     <string name="settings_interface_summary">Theme and course block density</string>
     <string name="settings_appearance">Language and appearance</string>
     <string name="settings_timetable_management">Timetable settings</string>
+    <string name="settings_timetable_edit">Edit timetable</string>
     <string name="settings_timetable_summary">Manage timetable presets</string>
     <string name="settings_structure">Schedule cycle and periods</string>
     <string name="settings_structure_summary">Start date, weeks, and period times</string>
@@ -79,6 +80,9 @@
     <string name="settings_timetable_save">Save</string>
     <string name="settings_timetable_add_period">Add period</string>
     <string name="settings_timetable_remove_period">Remove period</string>
+    <string name="settings_timetable_select_time">Select time</string>
+    <string name="settings_timetable_cancel">Cancel</string>
+    <string name="settings_timetable_confirm">Confirm</string>
     <string name="settings_timetable_invalid">Please review the preset name, weeks, and period times.</string>
     <string name="settings_timetable_manage">Manage</string>
     <string name="settings_timetable_done">Done</string>

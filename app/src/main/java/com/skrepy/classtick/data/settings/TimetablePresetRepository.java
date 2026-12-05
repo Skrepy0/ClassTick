@@ -41,10 +41,13 @@ public final class TimetablePresetRepository {
       throw new IllegalArgumentException("Built-in preset cannot be renamed");
     }
     ensureNameAvailable(normalizedName, presetId);
+    PresetSnapshot existingSnapshot = loadPreset(presetId);
+    List<Integer> deletedNumbers = findDeletedNumbers(existingSnapshot.periods, periods);
     existing.name = normalizedName;
     existing.totalWeeks = totalWeeks;
     existing.updatedAt = System.currentTimeMillis();
-    scheduleDao.updatePresetWithPeriods(existing, toEntities(presetId, periods));
+    scheduleDao.updatePresetWithPeriodsAndRemapMeetings(
+        existing, toEntities(presetId, periods), deletedNumbers, existingSnapshot.periods.size());
   }
 
   public void bindTimetablePreset(long timetableId, long presetId) {
@@ -139,6 +142,19 @@ public final class TimetablePresetRepository {
     return name.trim();
   }
 
+  private static List<Integer> findDeletedNumbers(
+      List<TimetablePresetPeriodEntity> existingPeriods, List<PeriodDraft> periods) {
+    List<Integer> remainingNumbers = new ArrayList<>();
+    for (PeriodDraft period : periods) {
+      if (period.originalNumber > 0) remainingNumbers.add(period.originalNumber);
+    }
+    List<Integer> deletedNumbers = new ArrayList<>();
+    for (TimetablePresetPeriodEntity period : existingPeriods) {
+      if (!remainingNumbers.contains(period.number)) deletedNumbers.add(period.number);
+    }
+    return deletedNumbers;
+  }
+
   private static List<TimetablePresetPeriodEntity> toEntities(
       long presetId, List<PeriodDraft> periods) {
     List<TimetablePresetPeriodEntity> entities = new ArrayList<>(periods.size());
@@ -152,11 +168,17 @@ public final class TimetablePresetRepository {
 
   public static final class PeriodDraft {
     public final int number;
+    public final int originalNumber;
     public final String startTime;
     public final String endTime;
 
     public PeriodDraft(int number, String startTime, String endTime) {
+      this(number, number, startTime, endTime);
+    }
+
+    public PeriodDraft(int number, int originalNumber, String startTime, String endTime) {
       this.number = number;
+      this.originalNumber = originalNumber;
       this.startTime = startTime;
       this.endTime = endTime;
     }

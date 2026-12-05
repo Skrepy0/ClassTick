@@ -3,7 +3,10 @@ package com.skrepy.classtick.data.local;
 import android.content.ContentValues;
 import android.database.Cursor;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
@@ -15,14 +18,14 @@ public final class ScheduleDatabaseMigrations {
           database.execSQL(
               "CREATE TABLE IF NOT EXISTS `timetable_preset` ("
                   + "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,"
-                  + "`name` TEXT NOT NULL,"
+                  + "`name` TEXT NOT NULL COLLATE NOCASE,"
                   + "`totalWeeks` INTEGER NOT NULL,"
                   + "`builtIn` INTEGER NOT NULL,"
                   + "`createdAt` INTEGER NOT NULL,"
                   + "`updatedAt` INTEGER NOT NULL)");
           database.execSQL(
               "CREATE UNIQUE INDEX IF NOT EXISTS `index_timetable_preset_name` "
-                  + "ON `timetable_preset` (`name`)");
+                  + "ON `timetable_preset` (`name` COLLATE NOCASE)");
           database.execSQL("ALTER TABLE `timetable` ADD COLUMN `presetId` INTEGER NOT NULL DEFAULT 0");
           database.execSQL(
               "CREATE INDEX IF NOT EXISTS `index_timetable_presetId` ON `timetable` (`presetId`)");
@@ -49,7 +52,7 @@ public final class ScheduleDatabaseMigrations {
               int suffix = 2;
               while (true) {
                 try (Cursor existing = database.query(
-                    "SELECT `id` FROM `timetable_preset` WHERE `name` = ? LIMIT 1",
+                    "SELECT `id` FROM `timetable_preset` WHERE `name` = ? COLLATE NOCASE LIMIT 1",
                     new String[] {name})) {
                   if (!existing.moveToFirst()) break;
                 }
@@ -76,6 +79,11 @@ public final class ScheduleDatabaseMigrations {
       new Migration(2, 3) {
         @Override
         public void migrate(SupportSQLiteDatabase database) {
+          normalizePresetNames(database);
+          database.execSQL("DROP INDEX IF EXISTS `index_timetable_preset_name`");
+          database.execSQL(
+              "CREATE UNIQUE INDEX `index_timetable_preset_name` "
+                  + "ON `timetable_preset` (`name` COLLATE NOCASE)");
           long builtInId = -1L;
           try (Cursor cursor = database.query(
               "SELECT `id` FROM `timetable_preset` WHERE `builtIn` = 1 LIMIT 1")) {
@@ -112,9 +120,47 @@ public final class ScheduleDatabaseMigrations {
         }
       };
 
+  private static void normalizePresetNames(SupportSQLiteDatabase database) {
+    Set<String> usedNames = new HashSet<>();
+    try (Cursor cursor = database.query(
+        "SELECT `id`,`name` FROM `timetable_preset` ORDER BY `id`")) {
+      while (cursor.moveToNext()) {
+        long id = cursor.getLong(0);
+        String originalName = cursor.getString(1);
+        String normalizedName = originalName;
+        int suffix = 2;
+        String normalizedKey = normalizedName.toLowerCase(Locale.ROOT);
+        while (usedNames.contains(normalizedKey)
+            || nameExists(database, normalizedName, id)) {
+          normalizedName = originalName + " (" + suffix++ + ")";
+          normalizedKey = normalizedName.toLowerCase(Locale.ROOT);
+        }
+        usedNames.add(normalizedKey);
+        if (!originalName.equals(normalizedName)) {
+          ContentValues values = new ContentValues();
+          values.put("name", normalizedName);
+          database.update(
+              "timetable_preset", 0, values, "id = ?", new String[] {String.valueOf(id)});
+        }
+      }
+    }
+  }
+
+  private static boolean nameExists(
+      SupportSQLiteDatabase database, String name, long excludedId) {
+    try (Cursor cursor = database.query(
+        "SELECT `id` FROM `timetable_preset` "
+            + "WHERE `name` = ? COLLATE NOCASE AND `id` <> ? LIMIT 1",
+        new String[] {name, String.valueOf(excludedId)})) {
+      return cursor.moveToFirst();
+    }
+  }
+
   private static void renameDefaultConflicts(SupportSQLiteDatabase database, long excludedId) {
     List<Long> conflicts = new ArrayList<>();
-    String selection = excludedId < 0L ? "name = ?" : "name = ? AND id <> ?";
+    String selection = excludedId < 0L
+        ? "name = ? COLLATE NOCASE"
+        : "name = ? COLLATE NOCASE AND id <> ?";
     String[] args = excludedId < 0L
         ? new String[] {"默认"}
         : new String[] {"默认", String.valueOf(excludedId)};
@@ -131,7 +177,7 @@ public final class ScheduleDatabaseMigrations {
       do {
         candidate = "默认 (" + suffix++ + ")";
         try (Cursor cursor = database.query(
-            "SELECT `id` FROM `timetable_preset` WHERE `name` = ? LIMIT 1",
+            "SELECT `id` FROM `timetable_preset` WHERE `name` = ? COLLATE NOCASE LIMIT 1",
             new String[] {candidate})) {
           if (!cursor.moveToFirst()) {
             break;

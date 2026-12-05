@@ -1,5 +1,6 @@
 package com.skrepy.classtick.ui.settings;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -11,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
+import android.widget.TimePicker;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.graphics.Insets;
@@ -258,14 +260,18 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void loadEditor(long id) {
-    title.setText(R.string.settings_timetable_management);
+    title.setText(R.string.settings_timetable_edit);
+    action.setVisibility(View.VISIBLE);
+    action.setText(R.string.settings_timetable_save);
+    action.setOnClickListener(view -> saveEditor());
+    addFab.setVisibility(View.GONE);
     content.removeAllViews();
     executor.execute(() -> {
       try {
         TimetablePresetRepository.PresetSnapshot snapshot = presetRepository.loadPreset(id);
         runOnUiThread(() -> renderEditor(snapshot));
       } catch (RuntimeException error) {
-        runOnUiThread(() -> { showError(error.getMessage()); renderPresetList(); });
+        runOnUiThread(() -> { renderPresetList(); showError(error.getMessage()); });
       }
     });
   }
@@ -290,7 +296,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     periodContainer.setOrientation(LinearLayout.VERTICAL);
     content.addView(periodContainer, fullParams(0));
     for (TimetablePresetPeriodEntity period : snapshot.periods) {
-      addPeriodRow(period.number, period.startTime, period.endTime);
+      addPeriodRow(period.number, period.number, period.startTime, period.endTime);
     }
     addEditorActions();
   }
@@ -316,16 +322,49 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     return input;
   }
 
-  private void addPeriodRow(int number, String start, String end) {
+  private void addPeriodRow(int number, int originalNumber, String start, String end) {
     View row = getLayoutInflater().inflate(R.layout.item_timetable_period_editor, periodContainer, false);
     ((TextView) row.findViewById(R.id.timetable_period_number)).setText(String.valueOf(number));
     EditText startInput = row.findViewById(R.id.timetable_period_start);
     EditText endInput = row.findViewById(R.id.timetable_period_end);
     startInput.setText(start); endInput.setText(end);
-    PeriodRow state = new PeriodRow(number, startInput, endInput, row);
+    configureTimeInput(startInput);
+    configureTimeInput(endInput);
+    PeriodRow state = new PeriodRow(number, originalNumber, startInput, endInput, row);
     row.findViewById(R.id.timetable_period_remove).setOnClickListener(view -> removePeriod(state));
     periodRows.add(state);
     periodContainer.addView(row);
+  }
+
+  private void configureTimeInput(EditText input) {
+    input.setFocusable(false);
+    input.setClickable(true);
+    input.setCursorVisible(false);
+    input.setInputType(android.text.InputType.TYPE_NULL);
+    input.setOnClickListener(view -> showTimePicker((EditText) view));
+  }
+
+  private void showTimePicker(EditText target) {
+    int[] time = parseClock(target.getText().toString());
+    View pickerView = getLayoutInflater().inflate(R.layout.dialog_time_picker, null, false);
+    TimePicker picker = pickerView.findViewById(R.id.timetable_time_picker);
+    picker.setIs24HourView(true);
+    picker.setHour(time[0]);
+    picker.setMinute(time[1]);
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_timetable_select_time)
+        .setView(pickerView)
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(R.string.settings_timetable_confirm,
+            (dialog, which) -> target.setText(clock(picker.getHour() * 60 + picker.getMinute())))
+        .show();
+  }
+
+  private static int[] parseClock(String value) {
+    if (value != null && value.matches("(?:[01]\\d|2[0-3]):[0-5]\\d")) {
+      return new int[] {Integer.parseInt(value.substring(0, 2)), Integer.parseInt(value.substring(3, 5))};
+    }
+    return new int[] {8, 0};
   }
 
   private void removePeriod(PeriodRow period) {
@@ -341,15 +380,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void addEditorActions() {
     Button add = actionButton(R.string.settings_timetable_add_period, false);
+    add.setBackgroundResource(android.R.color.transparent);
+    add.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     add.setOnClickListener(view -> {
       int n = periodRows.size() + 1;
       int start = 8 * 60 + (n - 1) * 50;
-      addPeriodRow(n, clock(start), clock(start + 45));
+      addPeriodRow(n, 0, clock(start), clock(start + 45));
     });
     content.addView(add, fullParams(12));
-    Button save = actionButton(R.string.settings_timetable_save, true);
-    save.setOnClickListener(view -> saveEditor());
-    content.addView(save, fullParams(10));
     errorText = new TextView(this);
     errorText.setTextColor(getColor(R.color.settings_muted));
     errorText.setTextSize(14);
@@ -370,7 +408,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void saveEditor() {
     List<TimetablePresetRepository.PeriodDraft> drafts = new ArrayList<>();
     for (PeriodRow row : periodRows) drafts.add(new TimetablePresetRepository.PeriodDraft(
-        row.number, row.start.getText().toString().trim(), row.end.getText().toString().trim()));
+        row.number, row.originalNumber, row.start.getText().toString().trim(), row.end.getText().toString().trim()));
     try {
       int weeks = Integer.parseInt(weeksInput.getText().toString().trim());
       String name = editingBuiltIn ? "默认" : nameInput.getText().toString();
@@ -445,7 +483,12 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     TextView summary = new TextView(this); summary.setText(summaryRes); summary.setTextColor(getColor(R.color.settings_muted)); summary.setTextSize(13); row.addView(summary); target.addView(row);
   }
 
-  private void showError(String message) { if (errorText != null) errorText.setText(message == null ? getString(R.string.settings_timetable_invalid) : getString(R.string.settings_timetable_invalid)); }
+  private void showError(String message) {
+    if (errorText != null) {
+      errorText.setText(message == null || message.trim().isEmpty()
+          ? getString(R.string.settings_timetable_invalid) : message);
+    }
+  }
   private LinearLayout.LayoutParams fullParams(int topMargin) { LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.setMargins(0, dp(topMargin), 0, 0); return params; }
   private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
   private static String clock(int minutes) { return String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60); }
@@ -454,12 +497,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private static final class PeriodRow {
     int number;
+    final int originalNumber;
     final EditText start;
     final EditText end;
     final View row;
 
-    PeriodRow(int number, EditText start, EditText end, View row) {
+    PeriodRow(int number, int originalNumber, EditText start, EditText end, View row) {
       this.number = number;
+      this.originalNumber = originalNumber;
       this.start = start;
       this.end = end;
       this.row = row;

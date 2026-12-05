@@ -2,6 +2,7 @@ package com.skrepy.classtick.data.local;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -17,6 +18,13 @@ public class ScheduleDatabaseMigrationTest {
     assertTrue(preset.builtIn);
     assertEquals(10L, preset.createdAt);
     assertEquals(11L, preset.updatedAt);
+  }
+
+  @Test
+  public void presetNameMigrationIsRegistered() {
+    assertNotNull(ScheduleDatabaseMigrations.MIGRATION_2_3);
+    assertEquals(2, ScheduleDatabaseMigrations.MIGRATION_2_3.startVersion);
+    assertEquals(3, ScheduleDatabaseMigrations.MIGRATION_2_3.endVersion);
   }
 
   @Test

@@ -54,6 +54,51 @@ public final class TimetablePresetRepository {
     }
   }
 
+  public void deletePreset(long presetId) {
+    deletePresets(Collections.singletonList(presetId));
+  }
+
+  public void deletePresets(List<Long> presetIds) {
+    if (scheduleDao == null) {
+      throw new IllegalArgumentException("Preset store unavailable");
+    }
+    List<TimetablePresetEntity> presets = new ArrayList<>();
+    List<Long> boundPresetIds = new ArrayList<>();
+    for (Long presetId : presetIds == null ? Collections.<Long>emptyList() : presetIds) {
+      if (presetId == null) {
+        throw new IllegalArgumentException("Unknown preset");
+      }
+      TimetablePresetEntity preset = requirePreset(presetId);
+      presets.add(preset);
+      if (scheduleDao.countTimetablesUsingPreset(presetId) > 0) {
+        boundPresetIds.add(presetId);
+      }
+    }
+    validateDeletionRequest(presets, boundPresetIds, presetIds);
+    scheduleDao.deletePresetsWithPeriods(presetIds);
+  }
+
+  static void validateDeletionRequest(
+      List<TimetablePresetEntity> presets, List<Long> boundPresetIds, List<Long> requestedIds) {
+    if (requestedIds == null || requestedIds.isEmpty() || presets == null
+        || presets.size() != requestedIds.size()) {
+      throw new IllegalArgumentException("Unknown preset");
+    }
+    for (int index = 0; index < requestedIds.size(); index++) {
+      Long requestedId = requestedIds.get(index);
+      TimetablePresetEntity preset = presets.get(index);
+      if (requestedId == null || preset == null || preset.id != requestedId
+          || preset.builtIn || boundPresetIds.contains(requestedId)) {
+        throw new IllegalArgumentException("Preset cannot be deleted");
+      }
+      for (int previous = 0; previous < index; previous++) {
+        if (requestedIds.get(previous).equals(requestedId)) {
+          throw new IllegalArgumentException("Duplicate preset");
+        }
+      }
+    }
+  }
+
   public PresetSnapshot loadPreset(long presetId) {
     TimetablePresetEntity preset = requirePreset(presetId);
     return new PresetSnapshot(preset, scheduleDao.findPresetPeriods(presetId));

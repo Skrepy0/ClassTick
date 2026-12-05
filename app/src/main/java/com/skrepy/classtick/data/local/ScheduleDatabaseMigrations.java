@@ -2,6 +2,8 @@ package com.skrepy.classtick.data.local;
 
 import android.content.ContentValues;
 import android.database.Cursor;
+import java.util.ArrayList;
+import java.util.List;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
@@ -69,6 +71,79 @@ public final class ScheduleDatabaseMigrations {
                   + "SELECT `timetableId`,`number`,`startTime`,`endTime` FROM `period`");
         }
       };
+
+  public static final Migration MIGRATION_2_3 =
+      new Migration(2, 3) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+          long builtInId = -1L;
+          try (Cursor cursor = database.query(
+              "SELECT `id` FROM `timetable_preset` WHERE `builtIn` = 1 LIMIT 1")) {
+            if (cursor.moveToFirst()) {
+              builtInId = cursor.getLong(0);
+            }
+          }
+          if (builtInId < 0L) {
+            renameDefaultConflicts(database, -1L);
+            ContentValues values = new ContentValues();
+            values.put("name", "默认");
+            values.put("totalWeeks", 16);
+            values.put("builtIn", 1);
+            long now = System.currentTimeMillis();
+            values.put("createdAt", now);
+            values.put("updatedAt", now);
+            builtInId = database.insert("timetable_preset", 0, values);
+            for (int number = 1; number <= 12; number++) {
+              int startMinutes = 8 * 60 + (number - 1) * 50;
+              int endMinutes = startMinutes + 45;
+              ContentValues period = new ContentValues();
+              period.put("presetId", builtInId);
+              period.put("number", number);
+              period.put("startTime", String.format(java.util.Locale.ROOT, "%02d:%02d", startMinutes / 60, startMinutes % 60));
+              period.put("endTime", String.format(java.util.Locale.ROOT, "%02d:%02d", endMinutes / 60, endMinutes % 60));
+              database.insert("timetable_preset_period", 0, period);
+            }
+          } else {
+            renameDefaultConflicts(database, builtInId);
+            ContentValues values = new ContentValues();
+            values.put("name", "默认");
+            database.update("timetable_preset", 0, values, "id = ?", new String[] {String.valueOf(builtInId)});
+          }
+        }
+      };
+
+  private static void renameDefaultConflicts(SupportSQLiteDatabase database, long excludedId) {
+    List<Long> conflicts = new ArrayList<>();
+    String selection = excludedId < 0L ? "name = ?" : "name = ? AND id <> ?";
+    String[] args = excludedId < 0L
+        ? new String[] {"默认"}
+        : new String[] {"默认", String.valueOf(excludedId)};
+    try (Cursor cursor = database.query(
+        "SELECT `id` FROM `timetable_preset` WHERE " + selection,
+        args)) {
+      while (cursor.moveToNext()) {
+        conflicts.add(cursor.getLong(0));
+      }
+    }
+    int suffix = 2;
+    for (Long conflictId : conflicts) {
+      String candidate;
+      do {
+        candidate = "默认 (" + suffix++ + ")";
+        try (Cursor cursor = database.query(
+            "SELECT `id` FROM `timetable_preset` WHERE `name` = ? LIMIT 1",
+            new String[] {candidate})) {
+          if (!cursor.moveToFirst()) {
+            break;
+          }
+        }
+      } while (true);
+      ContentValues values = new ContentValues();
+      values.put("name", candidate);
+      database.update(
+          "timetable_preset", 0, values, "id = ?", new String[] {String.valueOf(conflictId)});
+    }
+  }
 
   private ScheduleDatabaseMigrations() {}
 }

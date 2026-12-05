@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase;
       CourseMeetingEntity.class,
       MeetingWeekEntity.class
     },
-    version = 2,
+    version = 3,
     exportSchema = false)
 public abstract class ScheduleDatabase extends RoomDatabase {
   private static volatile ScheduleDatabase instance;
@@ -32,7 +32,9 @@ public abstract class ScheduleDatabase extends RoomDatabase {
           localInstance =
               Room.databaseBuilder(
                       context.getApplicationContext(), ScheduleDatabase.class, "schedule.db")
-                  .addMigrations(ScheduleDatabaseMigrations.MIGRATION_1_2)
+                  .addMigrations(
+                       ScheduleDatabaseMigrations.MIGRATION_1_2,
+                       ScheduleDatabaseMigrations.MIGRATION_2_3)
                   .addCallback(
                       new RoomDatabase.Callback() {
                         @Override
@@ -41,7 +43,7 @@ public abstract class ScheduleDatabase extends RoomDatabase {
                           database.execSQL(
                               "INSERT INTO timetable_preset "
                                   + "(name,totalWeeks,builtIn,createdAt,updatedAt) VALUES "
-                                  + "('默认课表预设',16,1,?,?)",
+                                  + "('默认',16,1,?,?)",
                               new Object[] {now, now});
                           long presetId;
                           try (Cursor cursor = database.query("SELECT last_insert_rowid()", null)) {

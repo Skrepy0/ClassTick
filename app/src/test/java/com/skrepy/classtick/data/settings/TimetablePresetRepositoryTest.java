@@ -1,5 +1,6 @@
 package com.skrepy.classtick.data.settings;
 
+import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -45,5 +46,40 @@ public class TimetablePresetRepositoryTest {
                 new TimetablePresetRepository.PeriodDraft(1, "09:00", "08:45"))));
     assertTrue(
         new TimetablePresetRepository.PeriodDraft(1, "08:00", "08:45").hasValidTimeRange());
+  }
+
+  @Test
+  public void deletionRejectsBuiltInPreset() {
+    TimetablePresetEntity builtIn = preset(1L, "默认", true);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> TimetablePresetRepository.validateDeletionRequest(
+            Collections.singletonList(builtIn), Collections.emptyList(), Collections.singletonList(1L)));
+  }
+
+  @Test
+  public void deletionRejectsReferencedPreset() {
+    TimetablePresetEntity userPreset = preset(2L, "晚间", false);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> TimetablePresetRepository.validateDeletionRequest(
+            Collections.singletonList(userPreset), Collections.singletonList(2L), Collections.singletonList(2L)));
+  }
+
+  @Test
+  public void mixedBatchDeletionIsRejectedBeforeAnyDeletion() {
+    TimetablePresetEntity deletable = preset(2L, "晚间", false);
+    TimetablePresetEntity builtIn = preset(1L, "默认", true);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> TimetablePresetRepository.validateDeletionRequest(
+            Arrays.asList(deletable, builtIn), Collections.emptyList(), Arrays.asList(2L, 1L)));
+  }
+
+  private static TimetablePresetEntity preset(long id, String name, boolean builtIn) {
+    return new TimetablePresetEntity(id, name, 16, builtIn, 1L, 1L);
   }
 }

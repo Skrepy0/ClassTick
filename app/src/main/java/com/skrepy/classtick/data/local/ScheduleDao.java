@@ -54,6 +54,21 @@ public abstract class ScheduleDao {
   @Query("SELECT * FROM timetable_preset_period WHERE presetId = :presetId ORDER BY number")
   public abstract List<TimetablePresetPeriodEntity> findPresetPeriods(long presetId);
 
+  @Query("SELECT COUNT(*) FROM timetable WHERE presetId = :presetId")
+  public abstract int countTimetablesUsingPreset(long presetId);
+
+  @Query("DELETE FROM timetable_preset_period WHERE presetId IN (:presetIds)")
+  protected abstract int deletePresetPeriodsByIds(List<Long> presetIds);
+
+  @Query("DELETE FROM timetable_preset WHERE id IN (:presetIds)")
+  protected abstract int deletePresetsByIds(List<Long> presetIds);
+
+  @Transaction
+  public void deletePresetsWithPeriods(List<Long> presetIds) {
+    deletePresetPeriodsByIds(presetIds);
+    deletePresetsByIds(presetIds);
+  }
+
   @Query("DELETE FROM timetable_preset_period WHERE presetId = :presetId")
   protected abstract int deletePresetPeriods(long presetId);
 

@@ -47,6 +47,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private boolean editingBuiltIn;
   private final Set<Long> selectedPresetIds = new HashSet<>();
   private List<TimetablePresetEntity> currentPresets = new ArrayList<>();
+  private int listLoadGeneration;
   private EditText nameInput;
   private EditText weeksInput;
   private LinearLayout periodContainer;
@@ -134,17 +135,31 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     errorText.setTextColor(getColor(R.color.settings_muted));
     errorText.setTextSize(14);
     content.addView(errorText, fullParams(4));
+    int generation = ++listLoadGeneration;
     executor.execute(() -> {
-      List<TimetablePresetEntity> presets = presetRepository.listPresets();
-      List<Integer> periodCounts = new ArrayList<>();
-      for (TimetablePresetEntity preset : presets) {
-        periodCounts.add(presetRepository.loadPreset(preset.id).periods.size());
+      try {
+        List<TimetablePresetEntity> presets = presetRepository.listPresets();
+        List<Integer> periodCounts = new ArrayList<>();
+        for (TimetablePresetEntity preset : presets) {
+          periodCounts.add(presetRepository.loadPreset(preset.id).periods.size());
+        }
+        runOnUiThread(() -> {
+          if (generation == listLoadGeneration) displayPresetList(presets, periodCounts);
+        });
+      } catch (RuntimeException error) {
+        runOnUiThread(() -> {
+          if (generation == listLoadGeneration) showError(getString(R.string.settings_timetable_invalid));
+        });
       }
-      runOnUiThread(() -> displayPresetList(presets, periodCounts));
     });
   }
 
   private void displayPresetList(List<TimetablePresetEntity> presets, List<Integer> periodCounts) {
+    content.removeAllViews();
+    errorText = new TextView(this);
+    errorText.setTextColor(getColor(R.color.settings_muted));
+    errorText.setTextSize(14);
+    content.addView(errorText, fullParams(4));
     currentPresets = new ArrayList<>(presets);
     for (int index = 0; index < presets.size(); index++) {
       addPresetCard(presets.get(index), periodCounts.get(index));

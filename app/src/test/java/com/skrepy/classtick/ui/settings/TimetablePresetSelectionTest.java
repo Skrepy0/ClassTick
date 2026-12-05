@@ -33,6 +33,21 @@ public class TimetablePresetSelectionTest {
   }
 
   @Test
+  public void toggleOneIgnoresProtectedIdsAndReturnsCopy() {
+    Set<Long> selectable = new HashSet<>(Arrays.asList(1L, 2L));
+    Set<Long> selected = new HashSet<>(Arrays.asList(1L));
+
+    Set<Long> unchanged = TimetablePresetSelection.toggleOne(selectable, selected, 3L);
+    Set<Long> removed = TimetablePresetSelection.toggleOne(selectable, selected, 1L);
+    Set<Long> added = TimetablePresetSelection.toggleOne(selectable, selected, 2L);
+
+    assertEquals(new HashSet<>(Arrays.asList(1L)), selected);
+    assertEquals(selected, unchanged);
+    assertTrue(removed.isEmpty());
+    assertEquals(new HashSet<>(Arrays.asList(1L, 2L)), added);
+  }
+
+  @Test
   public void toggleAllReturnsCopiesAndDoesNotMutateSelection() {
     Set<Long> selectable = new HashSet<>(Arrays.asList(1L, 2L));
     Set<Long> selected = new HashSet<>(Arrays.asList(1L));

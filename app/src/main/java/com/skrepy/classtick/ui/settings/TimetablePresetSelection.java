@@ -28,6 +28,16 @@ final class TimetablePresetSelection {
         && selectedIds != null && selectedIds.containsAll(selectableIds);
   }
 
+  static Set<Long> toggleOne(
+      Set<Long> selectableIds, Set<Long> selectedIds, long presetId) {
+    Set<Long> result = new HashSet<>(selectedIds == null ? Collections.emptySet() : selectedIds);
+    if (selectableIds == null || !selectableIds.contains(presetId)) {
+      return Collections.unmodifiableSet(result);
+    }
+    if (!result.add(presetId)) result.remove(presetId);
+    return Collections.unmodifiableSet(result);
+  }
+
   static Set<Long> toggleAll(Set<Long> selectableIds, Set<Long> selectedIds) {
     Set<Long> selectable = selectableIds == null ? Collections.emptySet() : selectableIds;
     if (isAllSelected(selectable, selectedIds)) {

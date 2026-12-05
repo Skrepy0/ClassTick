@@ -60,6 +60,39 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/settings_detail_management_header"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_settings_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="16dp"
+                android:visibility="gone">
+
+                <CheckBox
+                    android:id="@+id/settings_detail_select_all"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:buttonTint="@color/settings_accent"
+                    android:gravity="center_vertical"
+                    android:minWidth="48dp"
+                    android:text="@string/settings_timetable_select_all"
+                    android:textColor="@color/settings_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/settings_detail_selection_count"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:textColor="@color/settings_muted"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/settings_detail_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

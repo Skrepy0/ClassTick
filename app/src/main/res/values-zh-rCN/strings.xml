@@ -92,6 +92,7 @@
     <string name="settings_timetable_delete_protected">该预设不能删除。</string>
     <string name="settings_timetable_no_selection">请至少选择一个预设。</string>
     <string name="settings_timetable_select_all">全选</string>
+    <string name="settings_timetable_in_use">使用中</string>
     <string name="settings_timetable_delete_single_title">删除课表预设？</string>
     <string name="settings_timetable_delete_single_message">确定删除“%1$s”吗？删除后无法恢复。</string>
     <string name="settings_timetable_delete_batch_title">删除所选课表预设？</string>

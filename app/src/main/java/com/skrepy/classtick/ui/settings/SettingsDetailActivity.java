@@ -43,6 +43,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private TextView title;
   private TextView action;
   private ImageButton addFab;
+  private View managementHeader;
+  private CheckBox selectAllCheck;
+  private TextView selectionCount;
   private long presetId;
   private boolean timetableListMode;
   private boolean managingPresets;
@@ -50,7 +53,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private final Set<Long> selectedPresetIds = new HashSet<>();
   private Set<Long> referencedPresetIds = new HashSet<>();
   private Set<Long> selectablePresetIds = new HashSet<>();
+  private List<TimetablePresetEntity> displayedPresets = new ArrayList<>();
+  private List<Integer> displayedPeriodCounts = new ArrayList<>();
   private int listLoadGeneration;
+  private String pendingListError;
   private EditText nameInput;
   private EditText weeksInput;
   private LinearLayout periodContainer;
@@ -80,6 +86,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     title = findViewById(R.id.settings_detail_title);
     action = findViewById(R.id.settings_detail_action);
     addFab = findViewById(R.id.settings_timetable_add_fab);
+    managementHeader = findViewById(R.id.settings_detail_management_header);
+    selectAllCheck = findViewById(R.id.settings_detail_select_all);
+    selectionCount = findViewById(R.id.settings_detail_selection_count);
     content = findViewById(R.id.settings_detail_content);
     preferencesStore = new SchedulePreferencesStore(this);
     presetRepository = new TimetablePresetRepository(ScheduleDatabase.getInstance(this).scheduleDao());
@@ -107,6 +116,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     managingPresets = false;
     action.setVisibility(View.GONE);
     addFab.setVisibility(View.GONE);
+    managementHeader.setVisibility(View.GONE);
     content.removeAllViews();
     if (SettingsActivity.SECTION_LANGUAGE.equals(section)) {
       title.setText(R.string.settings_language);
@@ -133,6 +143,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     action.setOnClickListener(view -> togglePresetManagement());
     addFab.setVisibility(managingPresets ? View.GONE : View.VISIBLE);
     addFab.setOnClickListener(view -> createPreset());
+    managementHeader.setVisibility(managingPresets ? View.VISIBLE : View.GONE);
+    selectAllCheck.setOnClickListener(view -> {
+      Set<Long> toggled = TimetablePresetSelection.toggleAll(selectablePresetIds, selectedPresetIds);
+      selectedPresetIds.clear();
+      selectedPresetIds.addAll(toggled);
+      displayPresetList(displayedPresets, displayedPeriodCounts);
+    });
     content.removeAllViews();
     errorText = new TextView(this);
     errorText.setTextColor(getColor(R.color.settings_muted));
@@ -166,11 +183,22 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void displayPresetList(List<TimetablePresetEntity> presets, List<Integer> periodCounts) {
+    displayedPresets = new ArrayList<>(presets);
+    displayedPeriodCounts = new ArrayList<>(periodCounts);
     content.removeAllViews();
+    managementHeader.setVisibility(managingPresets ? View.VISIBLE : View.GONE);
+    selectAllCheck.setChecked(
+        TimetablePresetSelection.isAllSelected(selectablePresetIds, selectedPresetIds));
+    selectAllCheck.setEnabled(!selectablePresetIds.isEmpty());
+    selectionCount.setText(getString(R.string.settings_timetable_selection_count, selectedPresetIds.size()));
     errorText = new TextView(this);
     errorText.setTextColor(getColor(R.color.settings_muted));
     errorText.setTextSize(14);
     content.addView(errorText, fullParams(4));
+    if (pendingListError != null) {
+      errorText.setText(pendingListError);
+      pendingListError = null;
+    }
     for (int index = 0; index < presets.size(); index++) {
       addPresetCard(presets.get(index), periodCounts.get(index));
     }
@@ -179,7 +207,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       delete.setText(R.string.settings_timetable_delete_selected);
       delete.setTextColor(getColor(R.color.settings_accent));
       delete.setBackgroundResource(R.drawable.bg_settings_card);
-      delete.setOnClickListener(view -> deleteSelectedPresets());
+      delete.setOnClickListener(view ->
+          showDeleteSelectedConfirmation(new ArrayList<>(selectedPresetIds)));
       content.addView(delete, fullParams(8));
     }
   }
@@ -192,6 +221,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     String summaryText = getString(R.string.settings_timetable_weeks, preset.totalWeeks)
         + " · " + getString(R.string.settings_timetable_periods, periodCount);
     if (preset.builtIn) summaryText += " · " + getString(R.string.settings_timetable_builtin);
+    else if (referencedPresetIds.contains(preset.id)) {
+      summaryText += " · " + getString(R.string.settings_timetable_in_use);
+    }
     summary.setText(summaryText);
     CheckBox check = card.findViewById(R.id.timetable_preset_check);
     ImageButton delete = card.findViewById(R.id.timetable_preset_delete);
@@ -202,23 +234,25 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     check.setEnabled(selectable);
     delete.setVisibility(managingPresets || !selectable ? View.GONE : View.VISIBLE);
     arrow.setVisibility(managingPresets ? View.GONE : View.VISIBLE);
-    check.setOnClickListener(view -> {
-      if (check.isChecked()) selectedPresetIds.add(preset.id); else selectedPresetIds.remove(preset.id);
-    });
-    delete.setOnClickListener(view -> deletePreset(preset.id));
+    check.setOnClickListener(view -> togglePresetSelection(preset.id));
+    delete.setOnClickListener(view -> showDeletePresetConfirmation(preset.id, displayName));
     card.setContentDescription(displayName);
     card.setOnClickListener(view -> {
       if (managingPresets) {
-        if (selectable) {
-          boolean checked = !check.isChecked();
-          check.setChecked(checked);
-          if (checked) selectedPresetIds.add(preset.id); else selectedPresetIds.remove(preset.id);
-        }
+        if (selectable) togglePresetSelection(preset.id);
       } else {
         IntentBuilder.openEditor(this, preset.id);
       }
     });
     content.addView(card);
+  }
+
+  private void togglePresetSelection(long id) {
+    Set<Long> toggled = TimetablePresetSelection.toggleOne(
+        selectablePresetIds, selectedPresetIds, id);
+    selectedPresetIds.clear();
+    selectedPresetIds.addAll(toggled);
+    displayPresetList(displayedPresets, displayedPeriodCounts);
   }
 
   private void togglePresetManagement() {
@@ -227,23 +261,45 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     renderPresetList();
   }
 
-  private void deletePreset(long id) {
+  private void showDeletePresetConfirmation(long id, String displayName) {
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_timetable_delete_single_title)
+        .setMessage(getString(R.string.settings_timetable_delete_single_message, displayName))
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(R.string.settings_timetable_delete_action,
+            (dialog, which) -> executeDeletePreset(id))
+        .show();
+  }
+
+  private void showDeleteSelectedConfirmation(List<Long> ids) {
+    if (ids.isEmpty()) {
+      showError(getString(R.string.settings_timetable_no_selection));
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_timetable_delete_batch_title)
+        .setMessage(getString(R.string.settings_timetable_delete_batch_message, ids.size()))
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(R.string.settings_timetable_delete_action,
+            (dialog, which) -> executeDeleteSelectedPresets(ids))
+        .show();
+  }
+
+  private void executeDeletePreset(long id) {
     executor.execute(() -> {
       try {
         presetRepository.deletePreset(id);
         runOnUiThread(this::renderPresetList);
       } catch (RuntimeException error) {
-        runOnUiThread(() -> showError(getString(R.string.settings_timetable_delete_protected)));
+        runOnUiThread(() -> {
+          pendingListError = getString(R.string.settings_timetable_delete_protected);
+          renderPresetList();
+        });
       }
     });
   }
 
-  private void deleteSelectedPresets() {
-    if (selectedPresetIds.isEmpty()) {
-      showError(getString(R.string.settings_timetable_no_selection));
-      return;
-    }
-    List<Long> ids = new ArrayList<>(selectedPresetIds);
+  private void executeDeleteSelectedPresets(List<Long> ids) {
     executor.execute(() -> {
       try {
         presetRepository.deletePresets(ids);
@@ -253,7 +309,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           renderPresetList();
         });
       } catch (RuntimeException error) {
-        runOnUiThread(() -> showError(getString(R.string.settings_timetable_delete_protected)));
+        runOnUiThread(() -> {
+          pendingListError = getString(R.string.settings_timetable_delete_protected);
+          renderPresetList();
+        });
       }
     });
   }
@@ -276,6 +335,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     action.setText(R.string.settings_timetable_save);
     action.setOnClickListener(view -> saveEditor());
     addFab.setVisibility(View.GONE);
+    managementHeader.setVisibility(View.GONE);
     content.removeAllViews();
     executor.execute(() -> {
       try {

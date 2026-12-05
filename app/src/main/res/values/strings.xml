@@ -92,6 +92,7 @@
     <string name="settings_timetable_delete_protected">This preset cannot be deleted.</string>
     <string name="settings_timetable_no_selection">Select at least one preset.</string>
     <string name="settings_timetable_select_all">Select all</string>
+    <string name="settings_timetable_in_use">In use</string>
     <string name="settings_timetable_delete_single_title">Delete preset?</string>
     <string name="settings_timetable_delete_single_message">Delete “%1$s”? This cannot be undone.</string>
     <string name="settings_timetable_delete_batch_title">Delete selected presets?</string>

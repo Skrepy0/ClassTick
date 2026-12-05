@@ -103,6 +103,26 @@ public class SchedulePreferencesStore {
     }
   }
 
+  public void writeLocaleModeAndWait(String mode) {
+    if (!SchedulePreferences.isSupportedLocaleMode(mode)) {
+      return;
+    }
+    try {
+      update(
+          new Function2<Preferences, Continuation<? super Preferences>, Object>() {
+            @Override
+            public Object invoke(
+                Preferences preferences, Continuation<? super Preferences> continuation) {
+              MutablePreferences mutablePreferences = preferences.toMutablePreferences();
+              mutablePreferences.set(SchedulePreferences.LOCALE_MODE, mode);
+              return mutablePreferences.toPreferences();
+            }
+          });
+    } catch (Throwable ignored) {
+      // Preference persistence must not crash the settings screen.
+    }
+  }
+
   public void writeActiveTimetableId(long timetableId) {
     try {
       executor.execute(

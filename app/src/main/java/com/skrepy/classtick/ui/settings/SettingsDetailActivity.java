@@ -110,7 +110,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           } else {
             mode = SchedulePreferences.LOCALE_SYSTEM;
           }
-          preferencesStore.writeLocaleMode(mode);
+          preferencesStore.writeLocaleModeAndWait(mode);
           if (SchedulePreferences.LOCALE_ZH_CN.equals(mode)) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("zh-CN"));
           } else if (SchedulePreferences.LOCALE_EN.equals(mode)) {

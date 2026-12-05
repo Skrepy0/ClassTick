@@ -189,7 +189,9 @@ public final class TimetableHomeViewModel extends ViewModel {
                 requestedWeek == initial.weekNumber
                     ? initial
                     : repository.load(timetableId, requestedWeek);
-            if (snapshot.replacedPreferredTimetable && snapshot.timetable != null) {
+            if (snapshot.replacedPreferredTimetable
+                && snapshot.timetable != null
+                && timetableId != null) {
               preferencesStore.writeActiveTimetableId(snapshot.timetable.id);
             }
             publishSnapshot(snapshot);

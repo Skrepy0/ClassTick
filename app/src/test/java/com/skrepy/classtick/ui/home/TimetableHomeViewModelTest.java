@@ -63,7 +63,7 @@ public class TimetableHomeViewModelTest {
   }
 
   @Test
-  public void missingActiveIdPersistsResolvedTimetable() {
+  public void missingActiveIdDoesNotPersistAResolvedFallback() {
     PreferencesWithWeek preferences = new PreferencesWithWeek(null, null);
     TimetableHomeViewModel viewModel =
         new TimetableHomeViewModel(
@@ -79,7 +79,7 @@ public class TimetableHomeViewModelTest {
 
     viewModel.load();
 
-    assertEquals(Long.valueOf(1L), preferences.writtenTimetableId);
+    assertEquals(null, preferences.writtenTimetableId);
   }
 
   @Test

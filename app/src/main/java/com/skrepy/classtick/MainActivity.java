@@ -40,7 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
-  private static final int TIME_COLUMN_WIDTH_DP = 40;
+  private static final int TIME_COLUMN_WIDTH_DP = 32;
   private static final int HEADER_HEIGHT_DP = 46;
   private static final int PERIOD_HEIGHT_DP = 64;
   private static final String[] DEFAULT_PERIOD_TIMES = {

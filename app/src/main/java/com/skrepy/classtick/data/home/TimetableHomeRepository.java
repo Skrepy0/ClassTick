@@ -5,6 +5,8 @@ import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.PeriodEntity;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.TimetableEntity;
+import com.skrepy.classtick.data.local.TimetablePresetEntity;
+import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,8 +39,7 @@ public final class TimetableHomeRepository {
     }
 
     int weekNumber = clampWeek(requestedWeek, timetable.totalWeeks);
-    Map<Integer, PeriodEntity> periodsByNumber =
-        indexPeriods(scheduleDao.findPeriodsForTimetable(timetable.id));
+    Map<Integer, PeriodEntity> periodsByNumber = indexPeriodsForTimetable(timetable);
     List<ScheduleEntry> entries = new ArrayList<>();
     for (ScheduleDao.CourseWithMeetings courseWithMeetings :
         scheduleDao.findCoursesWithMeetingsForTimetable(timetable.id)) {
@@ -57,10 +58,15 @@ public final class TimetableHomeRepository {
     if (name == null || name.trim().isEmpty() || startDate == null || totalWeeks <= 0) {
       throw new IllegalArgumentException("Invalid timetable");
     }
+    TimetablePresetEntity preset = scheduleDao.findBuiltInPreset();
+    if (preset == null) {
+      throw new IllegalStateException("No built-in timetable preset");
+    }
     long now = System.currentTimeMillis();
     return scheduleDao.insertTimetable(
         new TimetableEntity(
             0,
+            preset.id,
             name.trim(),
             null,
             startDate,
@@ -76,13 +82,14 @@ public final class TimetableHomeRepository {
   }
 
   private TimetableEntity findUsableTimetable(@Nullable Long preferredTimetableId) {
-    if (preferredTimetableId != null) {
-      TimetableEntity preferred = scheduleDao.findTimetableById(preferredTimetableId);
-      if (preferred != null && preferred.deletedAt == null && !preferred.archived) {
-        return preferred;
-      }
+    if (preferredTimetableId == null) {
+      return null;
     }
-    return scheduleDao.findFirstAvailableTimetable();
+    TimetableEntity preferred = scheduleDao.findTimetableById(preferredTimetableId);
+    if (preferred != null && preferred.deletedAt == null && !preferred.archived) {
+      return preferred;
+    }
+    return null;
   }
 
   private static int clampWeek(int requestedWeek, int totalWeeks) {
@@ -90,6 +97,29 @@ public final class TimetableHomeRepository {
       return 1;
     }
     return Math.max(1, Math.min(requestedWeek, totalWeeks));
+  }
+
+  private Map<Integer, PeriodEntity> indexPeriodsForTimetable(TimetableEntity timetable) {
+    List<TimetablePresetPeriodEntity> presetPeriods =
+        timetable.presetId > 0 ? scheduleDao.findPresetPeriods(timetable.presetId) : new ArrayList<>();
+    if (presetPeriods.isEmpty()) {
+      return indexPeriods(scheduleDao.findPeriodsForTimetable(timetable.id));
+    }
+    Map<Integer, PeriodEntity> result = new HashMap<>();
+    for (TimetablePresetPeriodEntity period : presetPeriods) {
+      result.put(
+          period.number,
+          new PeriodEntity(
+              0L,
+              timetable.id,
+              period.number,
+              String.valueOf(period.number),
+              period.startTime,
+              period.endTime,
+              null,
+              true));
+    }
+    return result;
   }
 
   private static Map<Integer, PeriodEntity> indexPeriods(List<PeriodEntity> periods) {

@@ -1,6 +1,7 @@
 # Gradle
 .gradle/
 **/build/
+.gradle-user-home/
 
 # Local configuration
 local.properties
@@ -24,3 +25,9 @@ captures/
 
 # DeepSeek Harness local metadata
 .dsh/
+
+# Local agent planning and execution records
+docs/superpowers/
+.dsh-im/
+.superpowers/
+.agents/

@@ -1,5 +1,6 @@
 package com.skrepy.classtick.data.local;
 
+import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
@@ -11,7 +12,7 @@ public class TimetablePresetEntity {
   @PrimaryKey(autoGenerate = true)
   public long id;
 
-  public String name;
+  @NonNull public String name;
   public int totalWeeks;
   public boolean builtIn;
   public long createdAt;

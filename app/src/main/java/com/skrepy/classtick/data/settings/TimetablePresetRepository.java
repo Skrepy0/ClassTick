@@ -1,0 +1,146 @@
+package com.skrepy.classtick.data.settings;
+
+import com.skrepy.classtick.data.local.ScheduleDao;
+import com.skrepy.classtick.data.local.TimetablePresetEntity;
+import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public final class TimetablePresetRepository {
+  private static final int MIN_WEEKS = 1;
+  private static final int MAX_WEEKS = 52;
+
+  private final ScheduleDao scheduleDao;
+
+  public TimetablePresetRepository(ScheduleDao scheduleDao) {
+    this.scheduleDao = scheduleDao;
+  }
+
+  public List<TimetablePresetEntity> listPresets() {
+    return scheduleDao.findAllPresets();
+  }
+
+  public TimetablePresetEntity createPreset(
+      String name, int totalWeeks, List<PeriodDraft> periods) {
+    String normalizedName = validate(name, totalWeeks, periods);
+    ensureNameAvailable(normalizedName, 0L);
+    long now = System.currentTimeMillis();
+    TimetablePresetEntity preset =
+        new TimetablePresetEntity(0L, normalizedName, totalWeeks, false, now, now);
+    return scheduleDao.findPresetById(
+        scheduleDao.insertPresetWithPeriods(preset, toEntities(0L, periods)));
+  }
+
+  public void updatePreset(
+      long presetId, String name, int totalWeeks, List<PeriodDraft> periods) {
+    TimetablePresetEntity existing = requirePreset(presetId);
+    String normalizedName = validate(name, totalWeeks, periods);
+    if (existing.builtIn && !existing.name.equals(normalizedName)) {
+      throw new IllegalArgumentException("Built-in preset cannot be renamed");
+    }
+    ensureNameAvailable(normalizedName, presetId);
+    existing.name = normalizedName;
+    existing.totalWeeks = totalWeeks;
+    existing.updatedAt = System.currentTimeMillis();
+    scheduleDao.updatePresetWithPeriods(existing, toEntities(presetId, periods));
+  }
+
+  public void bindTimetablePreset(long timetableId, long presetId) {
+    requirePreset(presetId);
+    if (scheduleDao.bindTimetableToPreset(timetableId, presetId, System.currentTimeMillis()) == 0) {
+      throw new IllegalArgumentException("Unknown timetable");
+    }
+  }
+
+  public PresetSnapshot loadPreset(long presetId) {
+    TimetablePresetEntity preset = requirePreset(presetId);
+    return new PresetSnapshot(preset, scheduleDao.findPresetPeriods(presetId));
+  }
+
+  private TimetablePresetEntity requirePreset(long presetId) {
+    TimetablePresetEntity preset = scheduleDao.findPresetById(presetId);
+    if (preset == null) {
+      throw new IllegalArgumentException("Unknown preset");
+    }
+    return preset;
+  }
+
+  private void ensureNameAvailable(String name, long ignoredId) {
+    for (TimetablePresetEntity preset : scheduleDao.findAllPresets()) {
+      if (preset.id != ignoredId && preset.name.equalsIgnoreCase(name)) {
+        throw new IllegalArgumentException("Preset name already exists");
+      }
+    }
+  }
+
+  private static String validate(String name, int totalWeeks, List<PeriodDraft> periods) {
+    if (name == null || name.trim().isEmpty() || name.trim().length() > 80) {
+      throw new IllegalArgumentException("Invalid preset name");
+    }
+    if (totalWeeks < MIN_WEEKS || totalWeeks > MAX_WEEKS) {
+      throw new IllegalArgumentException("Invalid total weeks");
+    }
+    if (periods == null || periods.isEmpty()) {
+      throw new IllegalArgumentException("At least one period is required");
+    }
+    for (int index = 0; index < periods.size(); index++) {
+      PeriodDraft period = periods.get(index);
+      if (period == null || period.number != index + 1 || !period.hasValidTimeRange()) {
+        throw new IllegalArgumentException("Periods must be contiguous and valid");
+      }
+    }
+    return name.trim();
+  }
+
+  private static List<TimetablePresetPeriodEntity> toEntities(
+      long presetId, List<PeriodDraft> periods) {
+    List<TimetablePresetPeriodEntity> entities = new ArrayList<>(periods.size());
+    for (PeriodDraft period : periods) {
+      entities.add(
+          new TimetablePresetPeriodEntity(
+              0L, presetId, period.number, period.startTime, period.endTime));
+    }
+    return entities;
+  }
+
+  public static final class PeriodDraft {
+    public final int number;
+    public final String startTime;
+    public final String endTime;
+
+    public PeriodDraft(int number, String startTime, String endTime) {
+      this.number = number;
+      this.startTime = startTime;
+      this.endTime = endTime;
+    }
+
+    public boolean hasValidTimeRange() {
+      if (!isClockTime(startTime) || !isClockTime(endTime)) {
+        return false;
+      }
+      return toMinutes(endTime) > toMinutes(startTime);
+    }
+
+    private static boolean isClockTime(String value) {
+      return value != null && value.matches("(?:[01]\\d|2[0-3]):[0-5]\\d");
+    }
+
+    private static int toMinutes(String value) {
+      return Integer.parseInt(value.substring(0, 2)) * 60
+          + Integer.parseInt(value.substring(3, 5));
+    }
+  }
+
+  public static final class PresetSnapshot {
+    public final TimetablePresetEntity preset;
+    public final List<TimetablePresetPeriodEntity> periods;
+
+    public PresetSnapshot(
+        TimetablePresetEntity preset, List<TimetablePresetPeriodEntity> periods) {
+      this.preset = preset;
+      this.periods = Collections.unmodifiableList(new ArrayList<>(periods));
+    }
+  }
+}

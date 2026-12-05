@@ -24,6 +24,24 @@ public abstract class ScheduleDao {
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract void insertPresetPeriods(List<TimetablePresetPeriodEntity> periods);
 
+  @Transaction
+  public long insertPresetWithPeriods(
+      TimetablePresetEntity preset, List<TimetablePresetPeriodEntity> periods) {
+    long presetId = insertPreset(preset);
+    for (TimetablePresetPeriodEntity period : periods) {
+      period.presetId = presetId;
+    }
+    insertPresetPeriods(periods);
+    return presetId;
+  }
+
+  @Transaction
+  public void updatePresetWithPeriods(
+      TimetablePresetEntity preset, List<TimetablePresetPeriodEntity> periods) {
+    updatePreset(preset);
+    replacePresetPeriods(preset.id, periods);
+  }
+
   @Query("SELECT * FROM timetable_preset ORDER BY builtIn DESC, name COLLATE NOCASE")
   public abstract List<TimetablePresetEntity> findAllPresets();
 

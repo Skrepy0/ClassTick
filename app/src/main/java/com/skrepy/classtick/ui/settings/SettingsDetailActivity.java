@@ -4,7 +4,9 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -24,7 +26,9 @@ import com.skrepy.classtick.data.preferences.SchedulePreferences;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
 import com.skrepy.classtick.data.settings.TimetablePresetRepository;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,7 +39,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private LinearLayout content;
   private TextView title;
+  private TextView action;
+  private ImageButton addFab;
   private long presetId;
+  private boolean timetableListMode;
+  private boolean managingPresets;
+  private boolean editingBuiltIn;
+  private final Set<Long> selectedPresetIds = new HashSet<>();
+  private List<TimetablePresetEntity> currentPresets = new ArrayList<>();
   private EditText nameInput;
   private EditText weeksInput;
   private LinearLayout periodContainer;
@@ -63,6 +74,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     });
     ViewCompat.requestApplyInsets(root);
     title = findViewById(R.id.settings_detail_title);
+    action = findViewById(R.id.settings_detail_action);
+    addFab = findViewById(R.id.settings_timetable_add_fab);
     content = findViewById(R.id.settings_detail_content);
     preferencesStore = new SchedulePreferencesStore(this);
     presetRepository = new TimetablePresetRepository(ScheduleDatabase.getInstance(this).scheduleDao());
@@ -70,13 +83,26 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     String section = getIntent().getStringExtra(SettingsActivity.EXTRA_SECTION);
     if (SettingsActivity.SECTION_TIMETABLE.equals(section)) {
       presetId = getIntent().getLongExtra(EXTRA_PRESET_ID, 0L);
-      if (presetId == 0L) renderPresetList(); else loadEditor(presetId);
+      timetableListMode = presetId == 0L;
+      if (timetableListMode) renderPresetList(); else loadEditor(presetId);
     } else {
       renderSection(section == null ? SettingsActivity.SECTION_ABOUT : section);
     }
   }
 
+  @Override
+  protected void onResume() {
+    super.onResume();
+    if (timetableListMode && !managingPresets && content != null) {
+      renderPresetList();
+    }
+  }
+
   private void renderSection(String section) {
+    timetableListMode = false;
+    managingPresets = false;
+    action.setVisibility(View.GONE);
+    addFab.setVisibility(View.GONE);
     content.removeAllViews();
     if (SettingsActivity.SECTION_LANGUAGE.equals(section)) {
       title.setText(R.string.settings_language);
@@ -98,34 +124,112 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void renderPresetList() {
     title.setText(R.string.settings_timetable_management);
+    action.setVisibility(View.VISIBLE);
+    action.setText(managingPresets ? R.string.settings_timetable_done : R.string.settings_timetable_manage);
+    action.setOnClickListener(view -> togglePresetManagement());
+    addFab.setVisibility(managingPresets ? View.GONE : View.VISIBLE);
+    addFab.setOnClickListener(view -> createPreset());
     content.removeAllViews();
-    Button add = new Button(this);
-    add.setText(R.string.settings_timetable_add);
-    add.setTextColor(getColor(R.color.settings_text));
-    add.setOnClickListener(view -> createPreset());
-    content.addView(add, fullParams(0));
+    errorText = new TextView(this);
+    errorText.setTextColor(getColor(R.color.settings_muted));
+    errorText.setTextSize(14);
+    content.addView(errorText, fullParams(4));
     executor.execute(() -> {
       List<TimetablePresetEntity> presets = presetRepository.listPresets();
-      runOnUiThread(() -> {
-        for (TimetablePresetEntity preset : presets) addPresetCard(preset);
-      });
+      List<Integer> periodCounts = new ArrayList<>();
+      for (TimetablePresetEntity preset : presets) {
+        periodCounts.add(presetRepository.loadPreset(preset.id).periods.size());
+      }
+      runOnUiThread(() -> displayPresetList(presets, periodCounts));
     });
   }
 
-  private void addPresetCard(TimetablePresetEntity preset) {
-    View card = getLayoutInflater().inflate(R.layout.item_timetable_preset, content, false);
-    ((TextView) card.findViewById(R.id.timetable_preset_name)).setText(preset.name);
-    TextView summary = card.findViewById(R.id.timetable_preset_summary);
-    String summaryText = getString(R.string.settings_timetable_weeks, preset.totalWeeks);
-    if (preset.builtIn) {
-      summaryText += " · " + getString(R.string.settings_timetable_builtin);
+  private void displayPresetList(List<TimetablePresetEntity> presets, List<Integer> periodCounts) {
+    currentPresets = new ArrayList<>(presets);
+    for (int index = 0; index < presets.size(); index++) {
+      addPresetCard(presets.get(index), periodCounts.get(index));
     }
+    if (managingPresets) {
+      Button delete = new Button(this);
+      delete.setText(R.string.settings_timetable_delete_selected);
+      delete.setTextColor(getColor(R.color.settings_accent));
+      delete.setBackgroundResource(R.drawable.bg_settings_card);
+      delete.setOnClickListener(view -> deleteSelectedPresets());
+      content.addView(delete, fullParams(8));
+    }
+  }
+
+  private void addPresetCard(TimetablePresetEntity preset, int periodCount) {
+    View card = getLayoutInflater().inflate(R.layout.item_timetable_preset, content, false);
+    String displayName = preset.builtIn ? getString(R.string.settings_timetable_builtin_name) : preset.name;
+    ((TextView) card.findViewById(R.id.timetable_preset_name)).setText(displayName);
+    TextView summary = card.findViewById(R.id.timetable_preset_summary);
+    String summaryText = getString(R.string.settings_timetable_weeks, preset.totalWeeks)
+        + " · " + getString(R.string.settings_timetable_periods, periodCount);
+    if (preset.builtIn) summaryText += " · " + getString(R.string.settings_timetable_builtin);
     summary.setText(summaryText);
-    card.setContentDescription(preset.name);
+    CheckBox check = card.findViewById(R.id.timetable_preset_check);
+    ImageButton delete = card.findViewById(R.id.timetable_preset_delete);
+    View arrow = card.findViewById(R.id.timetable_preset_arrow);
+    check.setVisibility(managingPresets ? View.VISIBLE : View.GONE);
+    check.setChecked(selectedPresetIds.contains(preset.id));
+    check.setEnabled(!preset.builtIn);
+    delete.setVisibility(managingPresets || preset.builtIn ? View.GONE : View.VISIBLE);
+    arrow.setVisibility(managingPresets ? View.GONE : View.VISIBLE);
+    check.setOnClickListener(view -> {
+      if (check.isChecked()) selectedPresetIds.add(preset.id); else selectedPresetIds.remove(preset.id);
+    });
+    delete.setOnClickListener(view -> deletePreset(preset.id));
+    card.setContentDescription(displayName);
     card.setOnClickListener(view -> {
-      IntentBuilder.openEditor(this, preset.id);
+      if (managingPresets) {
+        if (!preset.builtIn) {
+          boolean checked = !check.isChecked();
+          check.setChecked(checked);
+          if (checked) selectedPresetIds.add(preset.id); else selectedPresetIds.remove(preset.id);
+        }
+      } else {
+        IntentBuilder.openEditor(this, preset.id);
+      }
     });
     content.addView(card);
+  }
+
+  private void togglePresetManagement() {
+    managingPresets = !managingPresets;
+    selectedPresetIds.clear();
+    renderPresetList();
+  }
+
+  private void deletePreset(long id) {
+    executor.execute(() -> {
+      try {
+        presetRepository.deletePreset(id);
+        runOnUiThread(this::renderPresetList);
+      } catch (RuntimeException error) {
+        runOnUiThread(() -> showError(getString(R.string.settings_timetable_delete_protected)));
+      }
+    });
+  }
+
+  private void deleteSelectedPresets() {
+    if (selectedPresetIds.isEmpty()) {
+      showError(getString(R.string.settings_timetable_no_selection));
+      return;
+    }
+    List<Long> ids = new ArrayList<>(selectedPresetIds);
+    executor.execute(() -> {
+      try {
+        presetRepository.deletePresets(ids);
+        runOnUiThread(() -> {
+          selectedPresetIds.clear();
+          managingPresets = false;
+          renderPresetList();
+        });
+      } catch (RuntimeException error) {
+        runOnUiThread(() -> showError(getString(R.string.settings_timetable_delete_protected)));
+      }
+    });
   }
 
   private void createPreset() {
@@ -155,28 +259,48 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void renderEditor(TimetablePresetRepository.PresetSnapshot snapshot) {
     content.removeAllViews();
-    nameInput = new EditText(this);
-    nameInput.setHint(R.string.settings_timetable_name);
-    nameInput.setText(snapshot.preset.name);
-    nameInput.setTextColor(getColor(R.color.settings_text));
-    content.addView(nameInput, fullParams(8));
-    weeksInput = new EditText(this);
-    weeksInput.setHint(R.string.settings_timetable_total_weeks);
-    weeksInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    weeksInput.setText(String.valueOf(snapshot.preset.totalWeeks));
-    weeksInput.setTextColor(getColor(R.color.settings_text));
-    content.addView(weeksInput, fullParams(8));
-    TextView heading = new TextView(this);
-    heading.setText(R.string.settings_timetable_periods_title);
-    heading.setTextColor(getColor(R.color.settings_accent));
-    heading.setTextSize(18);
-    heading.setPadding(0, dp(16), 0, dp(8));
-    content.addView(heading);
+    editingBuiltIn = snapshot.preset.builtIn;
+    content.addView(sectionHeading(R.string.settings_timetable_name), fullParams(8));
+    nameInput = editorInput(
+        editingBuiltIn ? getString(R.string.settings_timetable_builtin_name) : snapshot.preset.name,
+        false);
+    nameInput.setEnabled(!editingBuiltIn);
+    content.addView(nameInput, fullParams(4));
+    content.addView(sectionHeading(R.string.settings_timetable_total_weeks), fullParams(16));
+    weeksInput = editorInput(String.valueOf(snapshot.preset.totalWeeks), true);
+    content.addView(weeksInput, fullParams(4));
+    TextView heading = sectionHeading(R.string.settings_timetable_periods_title);
+    heading.setPadding(0, dp(20), 0, dp(8));
+    content.addView(heading, fullParams(16));
+    periodRows.clear();
     periodContainer = new LinearLayout(this);
     periodContainer.setOrientation(LinearLayout.VERTICAL);
     content.addView(periodContainer, fullParams(0));
-    for (TimetablePresetPeriodEntity period : snapshot.periods) addPeriodRow(period.number, period.startTime, period.endTime);
+    for (TimetablePresetPeriodEntity period : snapshot.periods) {
+      addPeriodRow(period.number, period.startTime, period.endTime);
+    }
     addEditorActions();
+  }
+
+  private TextView sectionHeading(int textRes) {
+    TextView heading = new TextView(this);
+    heading.setText(textRes);
+    heading.setTextColor(getColor(R.color.settings_accent));
+    heading.setTextSize(15);
+    heading.setTypeface(null, android.graphics.Typeface.BOLD);
+    return heading;
+  }
+
+  private EditText editorInput(String value, boolean numeric) {
+    EditText input = new EditText(this);
+    input.setText(value);
+    input.setTextColor(getColor(R.color.settings_text));
+    input.setTextSize(16);
+    input.setSingleLine(true);
+    input.setPadding(dp(12), 0, dp(12), 0);
+    input.setBackgroundResource(R.drawable.bg_settings_input);
+    if (numeric) input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    return input;
   }
 
   private void addPeriodRow(int number, String start, String end) {
@@ -186,33 +310,48 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     EditText endInput = row.findViewById(R.id.timetable_period_end);
     startInput.setText(start); endInput.setText(end);
     PeriodRow state = new PeriodRow(number, startInput, endInput, row);
-    row.findViewById(R.id.timetable_period_remove).setOnClickListener(view -> removeLastPeriod());
+    row.findViewById(R.id.timetable_period_remove).setOnClickListener(view -> removePeriod(state));
     periodRows.add(state);
     periodContainer.addView(row);
   }
 
-  private void removeLastPeriod() {
+  private void removePeriod(PeriodRow period) {
     if (periodRows.size() <= 1) return;
-    PeriodRow last = periodRows.remove(periodRows.size() - 1);
-    periodContainer.removeView(last.row);
+    periodRows.remove(period);
+    periodContainer.removeView(period.row);
+    for (int index = 0; index < periodRows.size(); index++) {
+      PeriodRow row = periodRows.get(index);
+      row.number = index + 1;
+      ((TextView) row.row.findViewById(R.id.timetable_period_number)).setText(String.valueOf(row.number));
+    }
   }
 
   private void addEditorActions() {
-    Button add = new Button(this);
-    add.setText(R.string.settings_timetable_add_period);
+    Button add = actionButton(R.string.settings_timetable_add_period, false);
     add.setOnClickListener(view -> {
       int n = periodRows.size() + 1;
       int start = 8 * 60 + (n - 1) * 50;
       addPeriodRow(n, clock(start), clock(start + 45));
     });
-    content.addView(add, fullParams(0));
-    Button save = new Button(this);
-    save.setText(R.string.settings_timetable_save);
+    content.addView(add, fullParams(12));
+    Button save = actionButton(R.string.settings_timetable_save, true);
     save.setOnClickListener(view -> saveEditor());
-    content.addView(save, fullParams(8));
+    content.addView(save, fullParams(10));
     errorText = new TextView(this);
     errorText.setTextColor(getColor(R.color.settings_muted));
-    content.addView(errorText, fullParams(0));
+    errorText.setTextSize(14);
+    content.addView(errorText, fullParams(8));
+  }
+
+  private Button actionButton(int textRes, boolean primary) {
+    Button button = new Button(this);
+    button.setText(textRes);
+    button.setAllCaps(false);
+    button.setMinHeight(dp(48));
+    button.setTextSize(15);
+    button.setTextColor(getColor(primary ? R.color.settings_card : R.color.settings_accent));
+    button.setBackgroundResource(primary ? R.drawable.bg_settings_fab : R.drawable.bg_settings_card);
+    return button;
   }
 
   private void saveEditor() {
@@ -221,7 +360,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         row.number, row.start.getText().toString().trim(), row.end.getText().toString().trim()));
     try {
       int weeks = Integer.parseInt(weeksInput.getText().toString().trim());
-      String name = nameInput.getText().toString();
+      String name = editingBuiltIn ? "默认" : nameInput.getText().toString();
       executor.execute(() -> {
         try { presetRepository.updatePreset(presetId, name, weeks, drafts); runOnUiThread(this::finish); }
         catch (RuntimeException error) { runOnUiThread(() -> showError(getString(R.string.settings_timetable_invalid))); }
@@ -300,6 +439,18 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   @Override protected void onDestroy() { executor.shutdownNow(); if (preferencesStore != null) preferencesStore.close(); super.onDestroy(); }
 
-  private static final class PeriodRow { final int number; final EditText start; final EditText end; final View row; PeriodRow(int number, EditText start, EditText end, View row) { this.number = number; this.start = start; this.end = end; this.row = row; } }
+  private static final class PeriodRow {
+    int number;
+    final EditText start;
+    final EditText end;
+    final View row;
+
+    PeriodRow(int number, EditText start, EditText end, View row) {
+      this.number = number;
+      this.start = start;
+      this.end = end;
+      this.row = row;
+    }
+  }
   private static final class IntentBuilder { static void openEditor(SettingsDetailActivity activity, long id) { android.content.Intent intent = new android.content.Intent(activity, SettingsDetailActivity.class); intent.putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_TIMETABLE); intent.putExtra(EXTRA_PRESET_ID, id); activity.startActivity(intent); } }
 }

@@ -47,8 +47,8 @@
     <string name="settings_interface">Interface</string>
     <string name="settings_interface_summary">Theme and course block density</string>
     <string name="settings_appearance">Language and appearance</string>
-    <string name="settings_timetable_management">Timetable management</string>
-    <string name="settings_timetable_summary">Switch and organize timetables</string>
+    <string name="settings_timetable_management">Timetable settings</string>
+    <string name="settings_timetable_summary">Manage timetable presets</string>
     <string name="settings_structure">Schedule cycle and periods</string>
     <string name="settings_structure_summary">Start date, weeks, and period times</string>
     <string name="settings_data_management">Data management</string>
@@ -70,6 +70,7 @@
     <string name="settings_timetable_add">Add timetable preset</string>
     <string name="settings_timetable_new_default">New timetable preset</string>
     <string name="settings_timetable_builtin">Built-in preset</string>
+    <string name="settings_timetable_builtin_name">Default</string>
     <string name="settings_timetable_weeks">%1$d weeks</string>
     <string name="settings_timetable_periods">%1$d periods</string>
     <string name="settings_timetable_name">Preset name</string>
@@ -79,4 +80,11 @@
     <string name="settings_timetable_add_period">Add period</string>
     <string name="settings_timetable_remove_period">Remove period</string>
     <string name="settings_timetable_invalid">Please review the preset name, weeks, and period times.</string>
+    <string name="settings_timetable_manage">Manage</string>
+    <string name="settings_timetable_done">Done</string>
+    <string name="settings_timetable_delete">Delete preset</string>
+    <string name="settings_timetable_delete_selected">Delete selected</string>
+    <string name="settings_timetable_selection_count">%1$d selected</string>
+    <string name="settings_timetable_delete_protected">This preset cannot be deleted.</string>
+    <string name="settings_timetable_no_selection">Select at least one preset.</string>
 </resources>

@@ -156,6 +156,14 @@ public class MainActivity extends AppCompatActivity {
         });
   }
 
+  @Override
+  protected void onResume() {
+    super.onResume();
+    if (viewModel != null) {
+      viewModel.load();
+    }
+  }
+
   private void render(TimetableHomeUiState state) {
     daysContainer.removeAllViews();
     emptyState.setVisibility(View.GONE);

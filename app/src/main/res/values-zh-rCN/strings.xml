@@ -44,6 +44,8 @@
     <string name="settings_group_about">关于</string>
     <string name="settings_language">语言</string>
     <string name="settings_language_summary">跟随系统</string>
+    <string name="settings_interface">界面</string>
+    <string name="settings_interface_summary">主题和课程块密度</string>
     <string name="settings_appearance">语言与外观</string>
     <string name="settings_timetable_management">课表管理</string>
     <string name="settings_timetable_summary">切换和整理课表</string>

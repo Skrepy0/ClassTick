@@ -44,6 +44,8 @@
     <string name="settings_group_about">About</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_summary">Follow system</string>
+    <string name="settings_interface">Interface</string>
+    <string name="settings_interface_summary">Theme and course block density</string>
     <string name="settings_appearance">Language and appearance</string>
     <string name="settings_timetable_management">Timetable management</string>
     <string name="settings_timetable_summary">Switch and organize timetables</string>

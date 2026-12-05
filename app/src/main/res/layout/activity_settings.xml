@@ -46,6 +46,7 @@
             android:textSize="18sp"
             android:textStyle="bold" />
         <include layout="@layout/item_settings_row_language" />
+        <include layout="@layout/item_settings_row_interface" />
 
         <TextView
             android:layout_width="match_parent"

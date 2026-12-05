@@ -19,4 +19,24 @@ public class SettingsPreferencesTest {
     assertFalse(SchedulePreferences.isSupportedLocaleMode("fr"));
     assertFalse(SchedulePreferences.isSupportedLocaleMode(null));
   }
+
+  @Test
+  public void generalSettingsUseDistinctLanguageAndInterfaceSections() {
+    assertTrue(SettingsActivity.SECTION_LANGUAGE.equals("language"));
+    assertTrue(SettingsActivity.SECTION_INTERFACE.equals("interface"));
+    assertFalse(SettingsActivity.SECTION_LANGUAGE.equals(SettingsActivity.SECTION_INTERFACE));
+  }
+
+  @Test
+  public void localeSummaryMapsEachSupportedMode() {
+    assertTrue(
+        SettingsActivity.localeSummaryResource(SchedulePreferences.LOCALE_SYSTEM)
+            == com.skrepy.classtick.R.string.settings_language_system);
+    assertTrue(
+        SettingsActivity.localeSummaryResource(SchedulePreferences.LOCALE_ZH_CN)
+            == com.skrepy.classtick.R.string.settings_language_zh);
+    assertTrue(
+        SettingsActivity.localeSummaryResource(SchedulePreferences.LOCALE_EN)
+            == com.skrepy.classtick.R.string.settings_language_en);
+  }
 }

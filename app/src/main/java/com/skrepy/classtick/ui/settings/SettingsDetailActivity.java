@@ -8,6 +8,10 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
 import com.skrepy.classtick.R;
@@ -20,7 +24,29 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     setContentView(R.layout.activity_settings_detail);
+    View root = findViewById(R.id.settings_detail_root);
+    WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(true);
+    WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(true);
+    getWindow().setStatusBarColor(getColor(R.color.settings_background));
+    getWindow().setNavigationBarColor(getColor(R.color.settings_background));
+    int initialLeft = root.getPaddingLeft();
+    int initialTop = root.getPaddingTop();
+    int initialRight = root.getPaddingRight();
+    int initialBottom = root.getPaddingBottom();
+    ViewCompat.setOnApplyWindowInsetsListener(
+        root,
+        (view, insets) -> {
+          Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+          view.setPadding(
+              initialLeft,
+              initialTop + systemBars.top,
+              initialRight,
+              initialBottom + systemBars.bottom);
+          return insets;
+        });
+    ViewCompat.requestApplyInsets(root);
     preferencesStore = new SchedulePreferencesStore(this);
     findViewById(R.id.settings_detail_back).setOnClickListener(view -> finish());
 
@@ -35,9 +61,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     TextView title = findViewById(R.id.settings_detail_title);
     LinearLayout content = findViewById(R.id.settings_detail_content);
     content.removeAllViews();
-    if (SettingsActivity.SECTION_APPEARANCE.equals(section)) {
-      title.setText(R.string.settings_appearance);
+    if (SettingsActivity.SECTION_LANGUAGE.equals(section)) {
+      title.setText(R.string.settings_language);
       addLanguageSelector(content);
+    } else if (SettingsActivity.SECTION_INTERFACE.equals(section)) {
+      title.setText(R.string.settings_interface);
       addRow(content, R.string.settings_appearance_theme, R.string.settings_detail_unavailable);
       addRow(content, R.string.settings_appearance_density, R.string.settings_detail_unavailable);
     } else if (SettingsActivity.SECTION_TIMETABLE.equals(section)) {
@@ -61,14 +89,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void addLanguageSelector(LinearLayout content) {
-    TextView label = new TextView(this);
-    label.setText(R.string.settings_language);
-    label.setTextSize(16);
-    label.setPadding(dp(12), dp(16), dp(12), dp(4));
-    content.addView(label);
-
     RadioGroup group = new RadioGroup(this);
-    group.setPadding(dp(12), 0, dp(12), dp(12));
+    group.setPadding(0, dp(8), 0, 0);
     RadioButton system = radioButton(R.string.settings_language_system);
     RadioButton chinese = radioButton(R.string.settings_language_zh);
     RadioButton english = radioButton(R.string.settings_language_en);
@@ -112,7 +134,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private RadioButton radioButton(int textRes) {
     RadioButton button = new RadioButton(this);
     button.setText(textRes);
-    button.setMinHeight(dp(48));
+    button.setTextColor(getColor(R.color.settings_text));
+    button.setTextSize(16);
+    button.setGravity(Gravity.CENTER_VERTICAL);
+    button.setMinHeight(dp(56));
+    button.setPadding(dp(16), 0, dp(16), 0);
+    button.setBackgroundResource(R.drawable.bg_settings_card);
+    RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(-1, dp(56));
+    params.setMargins(0, 0, 0, dp(8));
+    button.setLayoutParams(params);
     return button;
   }
 
@@ -139,6 +169,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     TextView description = new TextView(this);
     description.setText(R.string.settings_detail_unavailable);
     description.setTextSize(14);
+    description.setTextColor(getColor(R.color.settings_muted));
     description.setPadding(dp(12), dp(20), dp(12), dp(12));
     content.addView(description);
   }
@@ -148,15 +179,21 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setOrientation(LinearLayout.VERTICAL);
     row.setMinimumHeight(dp(64));
-    row.setPadding(dp(12), dp(8), dp(12), dp(8));
+    row.setPadding(dp(16), dp(12), dp(16), dp(12));
+    row.setBackgroundResource(R.drawable.bg_settings_card);
+    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+    rowParams.setMargins(0, 0, 0, dp(8));
+    row.setLayoutParams(rowParams);
 
     TextView title = new TextView(this);
     title.setText(titleRes);
+    title.setTextColor(getColor(R.color.settings_text));
     title.setTextSize(16);
     row.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
     TextView summary = new TextView(this);
     summary.setText(summaryRes);
+    summary.setTextColor(getColor(R.color.settings_muted));
     summary.setTextSize(13);
     row.addView(summary, new LinearLayout.LayoutParams(-1, -2));
     content.addView(row);

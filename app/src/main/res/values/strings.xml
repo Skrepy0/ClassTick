@@ -68,6 +68,7 @@
     <string name="settings_data_recycle">Recycle bin</string>
     <string name="settings_about_version">Version 0.1.0</string>
     <string name="settings_timetable_add">Add timetable preset</string>
+    <string name="settings_timetable_new_default">New timetable preset</string>
     <string name="settings_timetable_builtin">Built-in preset</string>
     <string name="settings_timetable_weeks">%1$d weeks</string>
     <string name="settings_timetable_periods">%1$d periods</string>

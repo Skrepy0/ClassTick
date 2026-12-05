@@ -28,6 +28,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
+import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.ui.home.TimetableHomeUiState;
 import com.skrepy.classtick.ui.home.TimetableHomeViewModel;
 import com.skrepy.classtick.ui.settings.SettingsActivity;
@@ -201,6 +202,7 @@ public class MainActivity extends AppCompatActivity {
     int currentWeek;
     int totalWeeks;
     List<List<ScheduleEntry>> days;
+    List<TimetablePresetPeriodEntity> presetPeriods;
     boolean isEmpty = state instanceof TimetableHomeUiState.EmptyWeek;
     if (isEmpty) {
       TimetableHomeUiState.EmptyWeek emptyWeek = (TimetableHomeUiState.EmptyWeek) state;
@@ -208,6 +210,7 @@ public class MainActivity extends AppCompatActivity {
       startDate = emptyWeek.startDate;
       currentWeek = emptyWeek.currentWeek;
       totalWeeks = emptyWeek.totalWeeks;
+      presetPeriods = emptyWeek.presetPeriods;
       days = emptyDays();
     } else {
       TimetableHomeUiState.Ready ready = (TimetableHomeUiState.Ready) state;
@@ -215,6 +218,7 @@ public class MainActivity extends AppCompatActivity {
       startDate = ready.startDate;
       currentWeek = ready.currentWeek;
       totalWeeks = ready.totalWeeks;
+      presetPeriods = ready.presetPeriods;
       days = ready.days;
     }
     timetableName.setText(name);
@@ -222,7 +226,7 @@ public class MainActivity extends AppCompatActivity {
     weekRange.setText(formatWeekRange(startDate, currentWeek));
     previousWeek.setEnabled(currentWeek > 1);
     nextWeek.setEnabled(currentWeek < totalWeeks);
-    renderDays(days);
+    renderDays(days, presetPeriods);
     animateWeekGrid(pendingWeekDirection);
     pendingWeekDirection = 0;
   }
@@ -312,9 +316,14 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void renderDays(List<List<ScheduleEntry>> days) {
-    int periodCount = findPeriodCount(days);
+    renderDays(days, new ArrayList<>());
+  }
+
+  private void renderDays(
+      List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
+    int periodCount = findPeriodCount(days, presetPeriods);
     int clockRangeRows = findClockRangeRowCount(days);
-    Map<Integer, String> periodTimes = findPeriodTimes(days);
+    Map<Integer, String> periodTimes = findPeriodTimes(days, presetPeriods);
 
     LinearLayout grid = new LinearLayout(this);
     grid.setOrientation(LinearLayout.HORIZONTAL);
@@ -482,8 +491,9 @@ public class MainActivity extends AppCompatActivity {
     return card;
   }
 
-  private int findPeriodCount(List<List<ScheduleEntry>> days) {
-    int maxPeriod = DEFAULT_PERIOD_TIMES.length;
+  private int findPeriodCount(
+      List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
+    int maxPeriod = presetPeriods.isEmpty() ? DEFAULT_PERIOD_TIMES.length : presetPeriods.size();
     for (List<ScheduleEntry> entries : days) {
       for (ScheduleEntry entry : entries) {
         if (entry.endPeriod != null) {
@@ -508,10 +518,17 @@ public class MainActivity extends AppCompatActivity {
     return maxCount;
   }
 
-  private Map<Integer, String> findPeriodTimes(List<List<ScheduleEntry>> days) {
+  private Map<Integer, String> findPeriodTimes(
+      List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
     Map<Integer, String> periodTimes = new HashMap<>();
-    for (int period = 1; period <= DEFAULT_PERIOD_TIMES.length; period++) {
-      periodTimes.put(period, DEFAULT_PERIOD_TIMES[period - 1]);
+    if (presetPeriods.isEmpty()) {
+      for (int period = 1; period <= DEFAULT_PERIOD_TIMES.length; period++) {
+        periodTimes.put(period, DEFAULT_PERIOD_TIMES[period - 1]);
+      }
+    } else {
+      for (TimetablePresetPeriodEntity period : presetPeriods) {
+        periodTimes.put(period.number, period.startTime + "–" + period.endTime);
+      }
     }
     for (List<ScheduleEntry> entries : days) {
       for (ScheduleEntry entry : entries) {

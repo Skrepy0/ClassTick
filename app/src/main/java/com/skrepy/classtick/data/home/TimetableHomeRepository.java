@@ -35,11 +35,12 @@ public final class TimetableHomeRepository {
         timetable != null
             && (preferredTimetableId == null || timetable.id != preferredTimetableId.longValue());
     if (timetable == null) {
-      return new TimetableHomeSnapshot(null, 1, new ArrayList<>(), replacedPreferredTimetable);
+      return new TimetableHomeSnapshot(null, 1, new ArrayList<>(), new ArrayList<>(), replacedPreferredTimetable);
     }
 
     int weekNumber = clampWeek(requestedWeek, timetable.totalWeeks);
-    Map<Integer, PeriodEntity> periodsByNumber = indexPeriodsForTimetable(timetable);
+    List<TimetablePresetPeriodEntity> presetPeriods = loadPresetPeriods(timetable);
+    Map<Integer, PeriodEntity> periodsByNumber = indexPeriodsForTimetable(timetable, presetPeriods);
     List<ScheduleEntry> entries = new ArrayList<>();
     for (ScheduleDao.CourseWithMeetings courseWithMeetings :
         scheduleDao.findCoursesWithMeetingsForTimetable(timetable.id)) {
@@ -51,7 +52,8 @@ public final class TimetableHomeRepository {
             toScheduleEntry(courseWithMeetings, meetingWithWeeks, weekNumber, periodsByNumber));
       }
     }
-    return new TimetableHomeSnapshot(timetable, weekNumber, entries, replacedPreferredTimetable);
+    return new TimetableHomeSnapshot(
+        timetable, weekNumber, entries, presetPeriods, replacedPreferredTimetable);
   }
 
   public long createTimetable(String name, String startDate, int totalWeeks) {
@@ -99,9 +101,12 @@ public final class TimetableHomeRepository {
     return Math.max(1, Math.min(requestedWeek, totalWeeks));
   }
 
-  private Map<Integer, PeriodEntity> indexPeriodsForTimetable(TimetableEntity timetable) {
-    List<TimetablePresetPeriodEntity> presetPeriods =
-        timetable.presetId > 0 ? scheduleDao.findPresetPeriods(timetable.presetId) : new ArrayList<>();
+  private List<TimetablePresetPeriodEntity> loadPresetPeriods(TimetableEntity timetable) {
+    return timetable.presetId > 0 ? scheduleDao.findPresetPeriods(timetable.presetId) : new ArrayList<>();
+  }
+
+  private Map<Integer, PeriodEntity> indexPeriodsForTimetable(
+      TimetableEntity timetable, List<TimetablePresetPeriodEntity> presetPeriods) {
     if (presetPeriods.isEmpty()) {
       return indexPeriods(scheduleDao.findPeriodsForTimetable(timetable.id));
     }

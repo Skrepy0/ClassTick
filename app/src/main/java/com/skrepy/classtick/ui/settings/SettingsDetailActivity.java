@@ -116,7 +116,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     View card = getLayoutInflater().inflate(R.layout.item_timetable_preset, content, false);
     ((TextView) card.findViewById(R.id.timetable_preset_name)).setText(preset.name);
     TextView summary = card.findViewById(R.id.timetable_preset_summary);
-    summary.setText(getString(R.string.settings_timetable_weeks, preset.totalWeeks));
+    String summaryText = getString(R.string.settings_timetable_weeks, preset.totalWeeks);
+    if (preset.builtIn) {
+      summaryText += " · " + getString(R.string.settings_timetable_builtin);
+    }
+    summary.setText(summaryText);
     card.setContentDescription(preset.name);
     card.setOnClickListener(view -> {
       IntentBuilder.openEditor(this, preset.id);
@@ -128,7 +132,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     executor.execute(() -> {
       try {
         TimetablePresetEntity preset = presetRepository.createPreset(
-            "新课表预设", 16, defaultPeriodDrafts());
+            nextPresetName(), 16, defaultPeriodDrafts());
         runOnUiThread(() -> IntentBuilder.openEditor(this, preset.id));
       } catch (RuntimeException error) {
         runOnUiThread(() -> showError(error.getMessage()));
@@ -223,6 +227,24 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         catch (RuntimeException error) { runOnUiThread(() -> showError(getString(R.string.settings_timetable_invalid))); }
       });
     } catch (NumberFormatException error) { showError(getString(R.string.settings_timetable_invalid)); }
+  }
+
+  private String nextPresetName() {
+    String base = getString(R.string.settings_timetable_new_default);
+    String candidate = base;
+    int suffix = 2;
+    boolean used;
+    do {
+      used = false;
+      for (TimetablePresetEntity preset : presetRepository.listPresets()) {
+        if (preset.name.equalsIgnoreCase(candidate)) {
+          used = true;
+          candidate = base + " " + suffix++;
+          break;
+        }
+      }
+    } while (used);
+    return candidate;
   }
 
   static List<TimetablePresetRepository.PeriodDraft> defaultPeriodDrafts() {

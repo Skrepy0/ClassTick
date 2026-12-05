@@ -265,7 +265,11 @@ public final class TimetableHomeViewModel extends ViewModel {
     if (snapshot.entries.isEmpty()) {
       publish(
           new TimetableHomeUiState.EmptyWeek(
-              snapshot.timetable.name, snapshot.timetable.startDate, currentWeek, totalWeeks));
+              snapshot.timetable.name,
+              snapshot.timetable.startDate,
+              currentWeek,
+              totalWeeks,
+              snapshot.presetPeriods));
       return;
     }
     List<List<ScheduleEntry>> days = new ArrayList<>();
@@ -280,7 +284,12 @@ public final class TimetableHomeViewModel extends ViewModel {
     }
     publish(
         new TimetableHomeUiState.Ready(
-            snapshot.timetable.name, snapshot.timetable.startDate, currentWeek, totalWeeks, days));
+            snapshot.timetable.name,
+            snapshot.timetable.startDate,
+            currentWeek,
+            totalWeeks,
+            days,
+            snapshot.presetPeriods));
   }
 
   private void publishError(Throwable error) {

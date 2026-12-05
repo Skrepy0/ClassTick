@@ -1,5 +1,7 @@
 package com.skrepy.classtick.data.local;
 
+import android.content.ContentValues;
+import android.database.Cursor;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
@@ -36,9 +38,31 @@ public final class ScheduleDatabaseMigrations {
           database.execSQL(
               "CREATE UNIQUE INDEX IF NOT EXISTS `index_timetable_preset_period_presetId_number` "
                   + "ON `timetable_preset_period` (`presetId`, `number`)");
-          database.execSQL(
-              "INSERT INTO `timetable_preset` (`id`,`name`,`totalWeeks`,`builtIn`,`createdAt`,`updatedAt`) "
-                  + "SELECT `id`, `name` || ' 预设', `totalWeeks`, 0, `createdAt`, `updatedAt` FROM `timetable`");
+          try (Cursor cursor = database.query(
+              "SELECT `id`,`name`,`totalWeeks`,`createdAt`,`updatedAt` FROM `timetable`")) {
+            while (cursor.moveToNext()) {
+              long id = cursor.getLong(0);
+              String baseName = cursor.getString(1) + " 预设";
+              String name = baseName;
+              int suffix = 2;
+              while (true) {
+                try (Cursor existing = database.query(
+                    "SELECT `id` FROM `timetable_preset` WHERE `name` = ? LIMIT 1",
+                    new String[] {name})) {
+                  if (!existing.moveToFirst()) break;
+                }
+                name = baseName + " (" + suffix++ + ")";
+              }
+              ContentValues values = new ContentValues();
+              values.put("id", id);
+              values.put("name", name);
+              values.put("totalWeeks", cursor.getInt(2));
+              values.put("builtIn", 0);
+              values.put("createdAt", cursor.getLong(3));
+              values.put("updatedAt", cursor.getLong(4));
+              database.insert("timetable_preset", 0, values);
+            }
+          }
           database.execSQL("UPDATE `timetable` SET `presetId` = `id`");
           database.execSQL(
               "INSERT INTO `timetable_preset_period` (`presetId`,`number`,`startTime`,`endTime`) "

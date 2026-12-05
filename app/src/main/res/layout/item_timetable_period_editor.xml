@@ -7,67 +7,67 @@
     android:layout_marginBottom="8dp"
     android:background="@drawable/bg_settings_card"
     android:gravity="center_vertical"
+    android:minHeight="68dp"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:id="@+id/timetable_period_number"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:background="@drawable/bg_settings_icon_blue"
+        android:layout_width="72dp"
+        android:layout_height="48dp"
+        android:ellipsize="end"
         android:gravity="center"
+        android:maxLines="1"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         android:textColor="@color/settings_text"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <EditText
         android:id="@+id/timetable_period_start"
         android:layout_width="0dp"
-        android:layout_height="40dp"
-        android:layout_marginStart="10dp"
+        android:layout_height="48dp"
         android:layout_weight="1"
         android:background="@drawable/bg_settings_input"
-        android:hint="08:00"
-        android:inputType="time"
-        android:maxLength="5"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
+        android:gravity="center"
+        android:inputType="none"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         android:textColor="@color/settings_text"
-        android:textColorHint="@color/settings_muted"
         android:textSize="15sp" />
 
     <TextView
-        android:layout_width="20dp"
-        android:layout_height="wrap_content"
+        android:layout_width="24dp"
+        android:layout_height="48dp"
         android:gravity="center"
         android:text="–"
         android:textColor="@color/settings_muted"
-        android:textSize="16sp" />
+        android:textSize="15sp" />
 
     <EditText
         android:id="@+id/timetable_period_end"
         android:layout_width="0dp"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
         android:layout_weight="1"
         android:background="@drawable/bg_settings_input"
-        android:hint="08:45"
-        android:inputType="time"
-        android:maxLength="5"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
+        android:gravity="center"
+        android:inputType="none"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         android:textColor="@color/settings_text"
-        android:textColorHint="@color/settings_muted"
         android:textSize="15sp" />
 
     <ImageButton
         android:id="@+id/timetable_period_remove"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/settings_timetable_remove_period"
-        android:padding="10dp"
+        android:padding="12dp"
         android:src="@drawable/ic_delete"
-        app:tint="@color/settings_muted" />
+        app:tint="@android:color/black" />
 </LinearLayout>

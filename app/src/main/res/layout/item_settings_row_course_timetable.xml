@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settings_course_timetable_row"
+    android:layout_width="match_parent"
+    android:layout_height="92dp"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/bg_settings_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <ImageView
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_settings_icon_blue"
+        android:contentDescription="@string/settings_course_timetable_management"
+        android:importantForAccessibility="no"
+        android:padding="10dp"
+        android:src="@drawable/ic_timetable"
+        app:tint="@android:color/black" />
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_course_timetable_management"
+            android:textColor="@color/settings_text"
+            android:textSize="16sp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_course_timetable_summary"
+            android:textColor="@color/settings_muted"
+            android:textSize="13sp" />
+    </LinearLayout>
+    <TextView
+        android:layout_width="32dp"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:text="›"
+        android:textColor="@color/settings_muted"
+        android:textSize="24sp" />
+</LinearLayout>

@@ -9,8 +9,7 @@ import java.util.Set;
 final class TimetablePresetSelection {
   private TimetablePresetSelection() {}
 
-  static Set<Long> selectableIds(
-      List<TimetablePresetEntity> presets, Set<Long> referencedIds) {
+  static Set<Long> selectableIds(List<TimetablePresetEntity> presets, Set<Long> referencedIds) {
     Set<Long> result = new HashSet<>();
     Set<Long> referenced = referencedIds == null ? Collections.emptySet() : referencedIds;
     if (presets != null) {
@@ -24,12 +23,13 @@ final class TimetablePresetSelection {
   }
 
   static boolean isAllSelected(Set<Long> selectableIds, Set<Long> selectedIds) {
-    return selectableIds != null && !selectableIds.isEmpty()
-        && selectedIds != null && selectedIds.containsAll(selectableIds);
+    return selectableIds != null
+        && !selectableIds.isEmpty()
+        && selectedIds != null
+        && selectedIds.containsAll(selectableIds);
   }
 
-  static Set<Long> toggleOne(
-      Set<Long> selectableIds, Set<Long> selectedIds, long presetId) {
+  static Set<Long> toggleOne(Set<Long> selectableIds, Set<Long> selectedIds, long presetId) {
     Set<Long> result = new HashSet<>(selectedIds == null ? Collections.emptySet() : selectedIds);
     if (selectableIds == null || !selectableIds.contains(presetId)) {
       return Collections.unmodifiableSet(result);
@@ -44,5 +44,12 @@ final class TimetablePresetSelection {
       return Collections.emptySet();
     }
     return Collections.unmodifiableSet(new HashSet<>(selectable));
+  }
+
+  static boolean canDeleteSelected(Set<Long> selectableIds, Set<Long> selectedIds) {
+    return selectedIds != null
+        && !selectedIds.isEmpty()
+        && selectableIds != null
+        && selectableIds.containsAll(selectedIds);
   }
 }

@@ -1,10 +1,12 @@
 package com.skrepy.classtick.ui.settings;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.os.LocaleListCompat;
 import androidx.core.view.ViewCompat;
@@ -12,6 +14,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.skrepy.classtick.R;
 import com.skrepy.classtick.data.preferences.SchedulePreferences;
+import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
 
 public final class SettingsActivity extends AppCompatActivity {
   static final String EXTRA_SECTION = "settings_section";
@@ -19,9 +22,13 @@ public final class SettingsActivity extends AppCompatActivity {
   static final String SECTION_INTERFACE = "interface";
   static final String SECTION_APPEARANCE = SECTION_LANGUAGE;
   static final String SECTION_TIMETABLE = "timetable";
+  static final String SECTION_TIMETABLE_MANAGEMENT = "timetable_management";
   static final String SECTION_STRUCTURE = "structure";
   static final String SECTION_DATA = "data";
   static final String SECTION_ABOUT = "about";
+  private SchedulePreferencesStore preferencesStore;
+  private int themeColor;
+  private View settingsRoot;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -29,6 +36,7 @@ public final class SettingsActivity extends AppCompatActivity {
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     setContentView(R.layout.activity_settings);
     View root = findViewById(R.id.settings_root);
+    settingsRoot = root;
     WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(true);
     WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(true);
     getWindow().setStatusBarColor(getColor(R.color.settings_background));
@@ -55,8 +63,11 @@ public final class SettingsActivity extends AppCompatActivity {
     bindRow(R.id.settings_language_row, SECTION_LANGUAGE);
     bindRow(R.id.settings_interface_row, SECTION_INTERFACE);
     bindRow(R.id.settings_timetable_row, SECTION_TIMETABLE);
+    bindRow(R.id.settings_course_timetable_row, SECTION_TIMETABLE_MANAGEMENT);
     bindRow(R.id.settings_data_row, SECTION_DATA);
     bindRow(R.id.settings_about_row, SECTION_ABOUT);
+    preferencesStore = new SchedulePreferencesStore(this);
+    loadThemeColor();
   }
 
   @Override
@@ -66,6 +77,86 @@ public final class SettingsActivity extends AppCompatActivity {
     if (summary != null) {
       summary.setText(localeSummaryResource(currentLocaleMode()));
     }
+    loadThemeColor();
+  }
+
+  private void loadThemeColor() {
+    if (preferencesStore == null) return;
+    preferencesStore.readInterfaceSettings(
+        new SchedulePreferencesStore.InterfaceSettingsCallback() {
+          @Override
+          public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
+            runOnUiThread(
+                () -> {
+                  themeColor =
+                      parseThemeColor(
+                          settings.themeColor == null ? "#806500" : settings.themeColor);
+                  applyThemeColor();
+                });
+          }
+
+          @Override
+          public void onError(Throwable error) {}
+        });
+  }
+
+  private int parseThemeColor(String value) {
+    try {
+      return Color.parseColor(value);
+    } catch (IllegalArgumentException error) {
+      return getColor(R.color.settings_accent);
+    }
+  }
+
+  private void applyThemeColor() {
+    int color = themeColor == 0 ? getColor(R.color.settings_accent) : themeColor;
+    int background = ColorUtils.blendARGB(getColor(R.color.settings_background), color, 0.08f);
+    if (settingsRoot != null) {
+      settingsRoot.setBackgroundColor(background);
+    }
+    getWindow().setStatusBarColor(background);
+    getWindow().setNavigationBarColor(background);
+    int[] labels = {
+      R.id.settings_group_general_label,
+      R.id.settings_group_timetable_label,
+      R.id.settings_group_data_label,
+      R.id.settings_group_about_label
+    };
+    for (int id : labels) {
+      View view = findViewById(id);
+      if (view instanceof android.widget.TextView) {
+        ((android.widget.TextView) view).setTextColor(color);
+      }
+    }
+    applyThemeToViewTree(settingsRoot, Color.BLACK);
+  }
+
+  private void applyThemeToViewTree(View view, int color) {
+    if (view == null) return;
+    if (view instanceof android.widget.ImageView) {
+      ((android.widget.ImageView) view).setColorFilter(color);
+    } else if (view instanceof android.widget.TextView
+        && view.getId() != R.id.settings_title
+        && view.getId() != R.id.settings_language_summary) {
+      android.widget.TextView text = (android.widget.TextView) view;
+      if ("›".contentEquals(text.getText())) {
+        text.setTextColor(color);
+      }
+    }
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup group = (android.view.ViewGroup) view;
+      for (int index = 0; index < group.getChildCount(); index++) {
+        applyThemeToViewTree(group.getChildAt(index), color);
+      }
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    if (preferencesStore != null) {
+      preferencesStore.close();
+    }
+    super.onDestroy();
   }
 
   static int localeSummaryResource(String mode) {

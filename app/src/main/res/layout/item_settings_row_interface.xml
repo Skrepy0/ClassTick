@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/settings_interface_row"
     android:layout_width="match_parent"
     android:layout_height="92dp"
@@ -19,7 +20,8 @@
         android:background="@drawable/bg_settings_icon_lilac"
         android:contentDescription="@string/settings_interface"
         android:padding="10dp"
-        android:src="@drawable/ic_settings" />
+        android:src="@drawable/ic_settings"
+        app:tint="@android:color/black" />
 
     <LinearLayout
         android:layout_width="0dp"

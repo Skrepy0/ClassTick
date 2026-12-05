@@ -14,11 +14,11 @@ import org.junit.Test;
 public class TimetablePresetSelectionTest {
   @Test
   public void selectableIdsExcludeBuiltInAndReferencedPresets() {
-    List<TimetablePresetEntity> presets = Arrays.asList(
-        preset(1, false), preset(2, true), preset(3, false));
+    List<TimetablePresetEntity> presets =
+        Arrays.asList(preset(1, false), preset(2, true), preset(3, false));
 
-    Set<Long> selectable = TimetablePresetSelection.selectableIds(
-        presets, new HashSet<>(Arrays.asList(3L)));
+    Set<Long> selectable =
+        TimetablePresetSelection.selectableIds(presets, new HashSet<>(Arrays.asList(3L)));
 
     assertEquals(new HashSet<>(Arrays.asList(1L)), selectable);
   }
@@ -28,8 +28,10 @@ public class TimetablePresetSelectionTest {
     Set<Long> selectable = new HashSet<>(Arrays.asList(1L, 2L));
 
     assertFalse(TimetablePresetSelection.isAllSelected(new HashSet<>(), new HashSet<>()));
-    assertFalse(TimetablePresetSelection.isAllSelected(selectable, new HashSet<>(Arrays.asList(1L))));
-    assertTrue(TimetablePresetSelection.isAllSelected(selectable, new HashSet<>(Arrays.asList(1L, 2L))));
+    assertFalse(
+        TimetablePresetSelection.isAllSelected(selectable, new HashSet<>(Arrays.asList(1L))));
+    assertTrue(
+        TimetablePresetSelection.isAllSelected(selectable, new HashSet<>(Arrays.asList(1L, 2L))));
   }
 
   @Test
@@ -45,6 +47,18 @@ public class TimetablePresetSelectionTest {
     assertEquals(selected, unchanged);
     assertTrue(removed.isEmpty());
     assertEquals(new HashSet<>(Arrays.asList(1L, 2L)), added);
+  }
+
+  @Test
+  public void floatingDeleteEnabledOnlyWhenSelectedIdsAreDeletable() {
+    Set<Long> selectable = new HashSet<>(Arrays.asList(1L, 2L));
+
+    assertFalse(TimetablePresetSelection.canDeleteSelected(selectable, new HashSet<>()));
+    assertTrue(
+        TimetablePresetSelection.canDeleteSelected(selectable, new HashSet<>(Arrays.asList(1L))));
+    assertFalse(
+        TimetablePresetSelection.canDeleteSelected(
+            selectable, new HashSet<>(Arrays.asList(1L, 3L))));
   }
 
   @Test

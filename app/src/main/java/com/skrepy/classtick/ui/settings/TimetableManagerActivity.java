@@ -47,6 +47,8 @@ import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
 import com.skrepy.classtick.data.settings.TimetableManagementRepository;
+import com.skrepy.classtick.ui.common.KeyboardVisibilityHelper;
+import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -70,6 +72,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   public static final String PAGE_COURSE = "course";
   static final String PAGE_MEETINGS = "meetings";
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
+  private KeyboardVisibilityHelper keyboardVisibilityHelper;
   private TimetableManagementRepository repository;
   private ScheduleDao dao;
   private SchedulePreferencesStore preferences;
@@ -160,21 +164,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
           editorImeBottomInset = ime.bottom;
           view.setPadding(base[0], base[1] + bars.top, base[2], base[3] + bars.bottom);
-          updateEditorScrollBottomPadding();
-          if (ime.bottom > 0 && view.findFocus() != null) {
-            scheduleFocusedInputVisibility(view.findFocus());
-          }
+          keyboardVisibilityHelper.onImeInsetChanged(ime.bottom);
           return insets;
         });
     ViewCompat.requestApplyInsets(rootContainer);
-    rootContainer
-        .getViewTreeObserver()
-        .addOnGlobalFocusChangeListener(
-            (oldFocus, newFocus) -> {
-              if (newFocus instanceof EditText) {
-                scheduleFocusedInputVisibility(newFocus);
-              }
-            });
     LinearLayout toolbar = new LinearLayout(this);
     toolbar.setGravity(Gravity.CENTER_VERTICAL);
     toolbar.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -218,6 +211,18 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     contentBasePadding[2] = content.getPaddingRight();
     contentBasePadding[3] = content.getPaddingBottom();
     editorScroll.addView(content);
+    keyboardVisibilityHelper =
+        new KeyboardVisibilityHelper(
+            rootContainer,
+            editorScroll,
+            content,
+            contentBasePadding[3],
+            delay -> {
+              View focused = rootContainer.findFocus();
+              if (focused != null)
+                focused.postDelayed(() -> ensureFocusedInputVisible(focused), delay);
+            });
+    keyboardVisibilityHelper.attachFocusListener();
     ViewCompat.requestApplyInsets(rootContainer);
     courseFab = new ImageButton(this);
     courseFab.setImageResource(R.drawable.ic_add);
@@ -295,7 +300,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void loadPage() {
-    pageGeneration++;
+    pageGeneration = uiCallbackGuard.nextGeneration();
     savingChanges = false;
     action.setEnabled(TimetableManagerDisplay.isActionEnabled(savingChanges));
     action.setAlpha(1f);
@@ -345,23 +350,6 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     } else if (focusTop < scrollRect.top + margin) {
       editorScroll.smoothScrollBy(0, focusTop - (scrollRect.top + margin));
     }
-  }
-
-  private void updateEditorScrollBottomPadding() {
-    if (content == null) return;
-    int bottom = editorImeBottomInset > 0 ? editorImeBottomInset + dp(96) : contentBasePadding[3];
-    content.setPadding(
-        contentBasePadding[0],
-        contentBasePadding[1],
-        contentBasePadding[2],
-        Math.max(contentBasePadding[3], bottom));
-  }
-
-  private void scheduleFocusedInputVisibility(View focused) {
-    if (focused == null) return;
-    focused.post(() -> ensureFocusedInputVisible(focused));
-    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 120L);
-    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 280L);
   }
 
   private void handleBackNavigation() {
@@ -497,7 +485,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             List<TimetableEntity> rows = repository.listTimetables();
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   Set<Long> timetableIds = new HashSet<>();
                   for (TimetableEntity row : rows) timetableIds.add(row.id);
                   Set<Long> protectedIds = new HashSet<>();
@@ -592,7 +580,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           } catch (RuntimeException error) {
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   showError(error);
                 });
           }
@@ -649,13 +637,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             presetPeriods = dao.findPresetPeriods(timetable.presetId);
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   renderTimetableSettings();
                 });
           } catch (RuntimeException error) {
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   showError(error);
                 });
           }
@@ -803,7 +791,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             List<ScheduleDao.CourseWithMeetings> courses = repository.listCourses(timetableId);
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   Set<Long> courseIds = new HashSet<>();
                   for (ScheduleDao.CourseWithMeetings item : courses) {
                     if (item != null && item.course != null) courseIds.add(item.course.id);
@@ -894,7 +882,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           } catch (RuntimeException error) {
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   showError(error);
                 });
           }
@@ -917,13 +905,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                 courseId == 0 ? null : repository.getCourse(courseId);
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   renderCourseEditor(loaded);
                 });
           } catch (RuntimeException error) {
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   showError(error);
                 });
           }
@@ -1047,7 +1035,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             ScheduleDao.CourseWithMeetings loaded = repository.getCourse(courseId);
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   meetingContainer = new LinearLayout(this);
                   meetingContainer.setOrientation(LinearLayout.VERTICAL);
                   content.addView(meetingContainer, new LinearLayout.LayoutParams(-1, -2));
@@ -1064,7 +1052,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           } catch (RuntimeException error) {
             runOnUiThread(
                 () -> {
-                  if (generation != pageGeneration || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
                   showError(error);
                 });
           }
@@ -2273,6 +2261,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   @Override
   protected void onDestroy() {
+    uiCallbackGuard.destroy();
+    if (keyboardVisibilityHelper != null) keyboardVisibilityHelper.detachFocusListener();
     executor.shutdownNow();
     preferences.close();
     super.onDestroy();

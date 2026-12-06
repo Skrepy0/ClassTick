@@ -49,6 +49,8 @@ import com.skrepy.classtick.data.preferences.SchedulePreferences;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
 import com.skrepy.classtick.data.settings.TimetableJsonImportRepository;
 import com.skrepy.classtick.data.settings.TimetablePresetRepository;
+import com.skrepy.classtick.ui.common.KeyboardVisibilityHelper;
+import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -74,6 +76,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private TimetableJsonImportRepository jsonImportRepository;
   private ScheduleDao scheduleDao;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
+  private KeyboardVisibilityHelper keyboardVisibilityHelper;
   private LinearLayout content;
   private View detailRoot;
   private ScrollView detailScroll;
@@ -151,6 +155,17 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     if (detailScrollContent != null) {
       detailScrollContentBaseBottom = detailScrollContent.getPaddingBottom();
     }
+    keyboardVisibilityHelper =
+        new KeyboardVisibilityHelper(
+            root,
+            detailScroll,
+            detailScrollContent,
+            detailScrollContentBaseBottom,
+            delay -> {
+              View focused = root.findFocus();
+              if (focused != null)
+                focused.postDelayed(() -> ensureFocusedInputVisible(focused), delay);
+            });
     ViewCompat.setOnApplyWindowInsetsListener(
         root,
         (view, insets) -> {
@@ -159,20 +174,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           detailImeBottomInset = ime.bottom;
           view.setPadding(
               initialLeft, initialTop + bars.top, initialRight, initialBottom + bars.bottom);
-          updateDetailScrollBottomPadding();
-          if (ime.bottom > 0 && view.findFocus() != null) {
-            scheduleFocusedInputVisibility(view.findFocus());
-          }
+          keyboardVisibilityHelper.onImeInsetChanged(ime.bottom);
           return insets;
         });
+    keyboardVisibilityHelper.attachFocusListener();
     ViewCompat.requestApplyInsets(root);
-    root.getViewTreeObserver()
-        .addOnGlobalFocusChangeListener(
-            (oldFocus, newFocus) -> {
-              if (newFocus instanceof EditText) {
-                scheduleFocusedInputVisibility(newFocus);
-              }
-            });
     title = findViewById(R.id.settings_detail_title);
     action = findViewById(R.id.settings_detail_action);
     addFab = findViewById(R.id.settings_timetable_add_fab);
@@ -238,24 +244,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     } else if (focusTop < scrollRect.top + margin) {
       detailScroll.smoothScrollBy(0, focusTop - (scrollRect.top + margin));
     }
-  }
-
-  private void updateDetailScrollBottomPadding() {
-    if (detailScrollContent == null) return;
-    int bottom =
-        detailImeBottomInset > 0 ? detailImeBottomInset + dp(96) : detailScrollContentBaseBottom;
-    detailScrollContent.setPadding(
-        detailScrollContent.getPaddingLeft(),
-        detailScrollContent.getPaddingTop(),
-        detailScrollContent.getPaddingRight(),
-        Math.max(detailScrollContentBaseBottom, bottom));
-  }
-
-  private void scheduleFocusedInputVisibility(View focused) {
-    if (focused == null) return;
-    focused.post(() -> ensureFocusedInputVisible(focused));
-    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 120L);
-    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 280L);
   }
 
   private void handleBackNavigation() {
@@ -1193,7 +1181,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     errorText.setTextColor(getColor(R.color.settings_muted));
     errorText.setTextSize(14);
     content.addView(errorText, fullParams(4));
-    int generation = ++listLoadGeneration;
+    int generation = uiCallbackGuard.nextGeneration();
+    listLoadGeneration = generation;
     executor.execute(
         () -> {
           try {
@@ -1206,7 +1195,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             }
             runOnUiThread(
                 () -> {
-                  if (generation == listLoadGeneration) {
+                  if (uiCallbackGuard.accepts(generation)) {
                     referencedPresetIds = new HashSet<>(referencedIds);
                     selectablePresetIds =
                         new HashSet<>(
@@ -1218,7 +1207,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           } catch (RuntimeException error) {
             runOnUiThread(
                 () -> {
-                  if (generation == listLoadGeneration)
+                  if (uiCallbackGuard.accepts(generation))
                     showError(getString(R.string.settings_timetable_invalid));
                 });
           }
@@ -1928,6 +1917,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   @Override
   protected void onDestroy() {
+    uiCallbackGuard.destroy();
+    if (keyboardVisibilityHelper != null) keyboardVisibilityHelper.detachFocusListener();
     executor.shutdownNow();
     if (preferencesStore != null) preferencesStore.close();
     super.onDestroy();

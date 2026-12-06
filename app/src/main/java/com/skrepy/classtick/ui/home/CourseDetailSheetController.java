@@ -303,7 +303,9 @@ public final class CourseDetailSheetController {
     View colorBar = new View(context);
     colorBar.setBackground(
         createRoundedColorBackground(
-            parseCourseColor(entry.color, style.accentColor), dp(context, 4), null));
+            parseCourseColor(entry.color, ContextCompat.getColor(context, R.color.settings_accent)),
+            dp(context, 4),
+            null));
     heading.addView(colorBar, new LinearLayout.LayoutParams(dp(context, 5), dp(context, 36)));
     TextView name = new TextView(context);
     name.setText(entry.courseName);

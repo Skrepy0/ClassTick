@@ -39,6 +39,7 @@ public final class TimetablePresetRepository {
       throw new IllegalArgumentException("Built-in preset cannot be renamed");
     }
     ensureNameAvailable(normalizedName, presetId);
+    validateReferencedWeeks(totalWeeks, scheduleDao.findMaxMeetingWeekForPreset(presetId));
     PresetSnapshot existingSnapshot = loadPreset(presetId);
     List<Integer> deletedNumbers = findDeletedNumbers(existingSnapshot.periods, periods);
     existing.name = normalizedName;
@@ -55,6 +56,7 @@ public final class TimetablePresetRepository {
       throw new IllegalArgumentException("Built-in preset cannot be renamed");
     }
     ensureNameAvailable(normalizedName, presetId);
+    validateReferencedWeeks(totalWeeks, scheduleDao.findMaxMeetingWeekForPreset(presetId));
     if (scheduleDao.updatePresetDetails(
             presetId, normalizedName, totalWeeks, System.currentTimeMillis())
         == 0) {
@@ -157,6 +159,12 @@ public final class TimetablePresetRepository {
       }
     }
     return normalizedName;
+  }
+
+  static void validateReferencedWeeks(int totalWeeks, Integer maxMeetingWeek) {
+    if (maxMeetingWeek != null && maxMeetingWeek > totalWeeks) {
+      throw new IllegalArgumentException("Preset has meetings outside total weeks");
+    }
   }
 
   private static String validateDetails(String name, int totalWeeks) {

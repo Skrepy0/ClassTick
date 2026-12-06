@@ -51,6 +51,15 @@ public class TimetablePresetRepositoryTest {
   }
 
   @Test
+  public void rejectsWeekReductionBelowExistingMeetingWeek() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> TimetablePresetRepository.validateReferencedWeeks(8, 16));
+    TimetablePresetRepository.validateReferencedWeeks(16, 16);
+    TimetablePresetRepository.validateReferencedWeeks(8, null);
+  }
+
+  @Test
   public void deletionRejectsBuiltInPreset() {
     TimetablePresetEntity builtIn = preset(1L, "默认", true);
 

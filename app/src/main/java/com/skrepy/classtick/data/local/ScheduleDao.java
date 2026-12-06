@@ -139,6 +139,14 @@ public abstract class ScheduleDao {
           + "WHERE c.timetableId = :timetableId AND mw.weekNumber > :totalWeeks")
   public abstract int countMeetingWeeksOutsideTotalWeeks(long timetableId, int totalWeeks);
 
+  @Query(
+      "SELECT MAX(mw.weekNumber) FROM meeting_week mw "
+          + "INNER JOIN course_meeting cm ON mw.meetingId = cm.id "
+          + "INNER JOIN course c ON cm.courseId = c.id "
+          + "INNER JOIN timetable t ON c.timetableId = t.id "
+          + "WHERE t.presetId = :presetId")
+  public abstract Integer findMaxMeetingWeekForPreset(long presetId);
+
   @Query("DELETE FROM timetable_preset_period WHERE presetId IN (:presetIds)")
   protected abstract int deletePresetPeriodsByIds(List<Long> presetIds);
 

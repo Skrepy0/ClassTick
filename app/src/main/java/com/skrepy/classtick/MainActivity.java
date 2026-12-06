@@ -32,6 +32,7 @@ import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
+import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import com.skrepy.classtick.ui.home.CourseDetailSheetController;
 import com.skrepy.classtick.ui.home.TimetableHomeRenderer;
 import com.skrepy.classtick.ui.home.TimetableHomeUiState;
@@ -63,6 +64,7 @@ public class MainActivity extends AppCompatActivity {
   private ImageView backgroundImage;
   private View mainRoot;
   private SchedulePreferencesStore preferencesStore;
+  private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
   private TimetableHomeViewModel viewModel;
   private TimetableHomeRenderer homeRenderer;
   private CourseDetailSheetController courseDetailSheetController;
@@ -265,12 +267,15 @@ public class MainActivity extends AppCompatActivity {
 
   private void loadInterfaceSettings() {
     if (preferencesStore == null) return;
+    final int generation = uiCallbackGuard.nextGeneration();
     preferencesStore.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
             runOnUiThread(
                 () -> {
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   showPeriodTimes = settings.showPeriodTimes;
                   showDayNumbers = settings.showDayNumbers;
                   showCourseCategory = settings.showCourseCategory;
@@ -356,6 +361,7 @@ public class MainActivity extends AppCompatActivity {
 
   @Override
   protected void onDestroy() {
+    uiCallbackGuard.destroy();
     if (courseDetailSheetController != null) {
       courseDetailSheetController.clear();
     }

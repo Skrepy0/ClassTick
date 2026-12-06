@@ -40,7 +40,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.skrepy.classtick.R;
-import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.ScheduleDatabase;
 import com.skrepy.classtick.data.local.TimetablePresetEntity;
@@ -132,6 +131,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private SwitchCompat interfaceDayNumbersSwitch;
   private SwitchCompat interfaceCourseCategorySwitch;
   private final List<PeriodRow> periodRows = new ArrayList<>();
+  private TimetablePresetEditorController.State periodEditorState;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -1262,12 +1262,24 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       errorText.setText(pendingListError);
       pendingListError = null;
     }
-    for (int index = 0; index < presets.size(); index++) {
-      addPresetCard(presets.get(index), periodCounts.get(index));
+    List<TimetablePresetListRenderer.Row> rows =
+        TimetablePresetListRenderer.render(
+            presets, periodCounts, referencedPresetIds, selectedPresetIds, managingPresets);
+    for (TimetablePresetListRenderer.Row row : rows) {
+      TimetablePresetEntity preset = findPreset(presets, row.id);
+      if (preset != null) addPresetCard(preset, row);
     }
   }
 
-  private void addPresetCard(TimetablePresetEntity preset, int periodCount) {
+  private TimetablePresetEntity findPreset(List<TimetablePresetEntity> presets, long id) {
+    for (TimetablePresetEntity preset : presets) {
+      if (preset != null && preset.id == id) return preset;
+    }
+    return null;
+  }
+
+  private void addPresetCard(
+      TimetablePresetEntity preset, TimetablePresetListRenderer.Row renderedRow) {
     View card = getLayoutInflater().inflate(R.layout.item_timetable_preset, content, false);
     String displayName =
         preset.builtIn ? getString(R.string.settings_timetable_builtin_name) : preset.name;
@@ -1276,28 +1288,27 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     String summaryText =
         getString(R.string.settings_timetable_weeks, preset.totalWeeks)
             + " · "
-            + getString(R.string.settings_timetable_periods, periodCount);
-    if (preset.builtIn) summaryText += " · " + getString(R.string.settings_timetable_builtin);
-    else if (referencedPresetIds.contains(preset.id)) {
+            + getString(R.string.settings_timetable_periods, renderedRow.periodCount);
+    if (renderedRow.builtIn) summaryText += " · " + getString(R.string.settings_timetable_builtin);
+    else if (renderedRow.referenced) {
       summaryText += " · " + getString(R.string.settings_timetable_in_use);
     }
     summary.setText(summaryText);
     CheckBox check = card.findViewById(R.id.timetable_preset_check);
     ImageButton delete = card.findViewById(R.id.timetable_preset_delete);
     View arrow = card.findViewById(R.id.timetable_preset_arrow);
-    boolean selectable = selectablePresetIds.contains(preset.id);
     check.setVisibility(managingPresets ? View.VISIBLE : View.GONE);
-    check.setChecked(selectedPresetIds.contains(preset.id));
-    check.setEnabled(selectable);
-    delete.setVisibility(managingPresets || !selectable ? View.GONE : View.VISIBLE);
-    arrow.setVisibility(managingPresets ? View.GONE : View.VISIBLE);
+    check.setChecked(renderedRow.selected);
+    check.setEnabled(renderedRow.selectable);
+    delete.setVisibility(renderedRow.showDelete ? View.VISIBLE : View.GONE);
+    arrow.setVisibility(renderedRow.showArrow ? View.VISIBLE : View.GONE);
     check.setOnClickListener(view -> togglePresetSelection(preset.id));
     delete.setOnClickListener(view -> showDeletePresetConfirmation(preset.id, displayName));
     card.setContentDescription(displayName);
     card.setOnClickListener(
         view -> {
           if (managingPresets) {
-            if (selectable) togglePresetSelection(preset.id);
+            if (renderedRow.selectable) togglePresetSelection(preset.id);
           } else {
             IntentBuilder.openEditor(this, preset.id);
           }
@@ -1426,6 +1437,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void renderBasePage(TimetablePresetRepository.PresetSnapshot snapshot) {
     content.removeAllViews();
     editingBuiltIn = snapshot.preset.builtIn;
+    TimetablePresetEditorController.BaseState baseState =
+        TimetablePresetEditorController.baseState(
+            snapshot.preset.name, snapshot.preset.totalWeeks, editingBuiltIn);
     View nameRow = getLayoutInflater().inflate(R.layout.item_timetable_setting_row, content, false);
     ImageView nameIcon = nameRow.findViewById(R.id.timetable_setting_icon);
     nameIcon.setImageResource(R.drawable.ic_edit);
@@ -1434,10 +1448,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         .setText(R.string.settings_timetable_name);
     nameInput = nameRow.findViewById(R.id.timetable_setting_input);
     nameInput.setText(
-        editingBuiltIn
-            ? getString(R.string.settings_timetable_builtin_name)
-            : snapshot.preset.name);
-    nameInput.setEnabled(!editingBuiltIn);
+        editingBuiltIn ? getString(R.string.settings_timetable_builtin_name) : baseState.name);
+    nameInput.setEnabled(baseState.nameEditable);
     watchDirty(nameInput);
     nameInput.setInputType(
         android.text.InputType.TYPE_CLASS_TEXT
@@ -1501,11 +1513,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     intro.setTextSize(14);
     content.addView(intro, fullParams(8));
     periodRows.clear();
+    periodEditorState =
+        TimetablePresetEditorController.fromPeriods(snapshot.periods, editingBuiltIn);
     periodContainer = new LinearLayout(this);
     periodContainer.setOrientation(LinearLayout.VERTICAL);
     content.addView(periodContainer, fullParams(8));
-    for (TimetablePresetPeriodEntity period : snapshot.periods) {
-      addPeriodRow(period.number, period.number, period.startTime, period.endTime);
+    for (TimetablePresetEditorController.PeriodState period : periodEditorState.periods()) {
+      addPeriodRow(period.number, period.originalNumber, period.startTime, period.endTime);
     }
     addPeriodActions();
     bindingPageValues = false;
@@ -1590,6 +1604,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         .setPositiveButton(
             R.string.settings_timetable_delete_action,
             (dialog, which) -> {
+              int removedIndex = periodRows.indexOf(period);
+              if (periodEditorState != null) periodEditorState.removePeriod(removedIndex);
               periodRows.remove(period);
               dirtyState.markDirty();
               periodContainer.removeView(period.row);
@@ -1615,13 +1631,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     add.setFocusable(true);
     add.setOnClickListener(
         view -> {
-          int n = periodRows.size() + 1;
-          String[] range = defaultPeriodRange(n);
-          if (range == null) {
+          TimetablePresetEditorController.PeriodState added =
+              periodEditorState == null ? null : periodEditorState.addPeriod();
+          if (added == null) {
             showError(getString(R.string.settings_timetable_fixed_time_invalid));
             return;
           }
-          addPeriodRow(n, 0, range[0], range[1]);
+          addPeriodRow(added.number, added.originalNumber, added.startTime, added.endTime);
           dirtyState.markDirty();
         });
     content.addView(add, fullParams(8));
@@ -1634,7 +1650,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     final int generation = uiCallbackGuard.nextGeneration();
     try {
       int weeks = Integer.parseInt(weeksInput.getText().toString().trim());
-      String name = editingBuiltIn ? "默认" : nameInput.getText().toString();
+      TimetablePresetEditorController.BaseState baseState =
+          TimetablePresetEditorController.baseState(
+              nameInput.getText().toString(), weeks, editingBuiltIn);
+      String name = baseState.saveName();
       savingChanges = true;
       action.setEnabled(false);
       action.setAlpha(0.55f);
@@ -1668,13 +1687,16 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     if (savingChanges) return;
     final int generation = uiCallbackGuard.nextGeneration();
     List<TimetablePresetRepository.PeriodDraft> drafts = new ArrayList<>();
-    for (PeriodRow row : periodRows)
-      drafts.add(
-          new TimetablePresetRepository.PeriodDraft(
-              row.number,
-              row.originalNumber,
-              row.start.getText().toString().trim(),
-              row.end.getText().toString().trim()));
+    if (periodEditorState != null) {
+      List<TimetablePresetEditorController.PeriodState> states = periodEditorState.periods();
+      for (int index = 0; index < periodRows.size(); index++) {
+        PeriodRow row = periodRows.get(index);
+        TimetablePresetEditorController.PeriodState state = states.get(index);
+        state.startTime = row.start.getText().toString().trim();
+        state.endTime = row.end.getText().toString().trim();
+      }
+      drafts.addAll(periodEditorState.toDrafts());
+    }
     savingChanges = true;
     action.setEnabled(false);
     action.setAlpha(0.55f);
@@ -1723,60 +1745,17 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   static FixedDurationState inferFixedDuration(List<TimetablePresetPeriodEntity> periods) {
-    if (periods == null || periods.isEmpty()) return new FixedDurationState(false, 45);
-    int common = -1;
-    for (TimetablePresetPeriodEntity period : periods) {
-      if (period == null) return new FixedDurationState(false, 45);
-      int start = clockMinutes(period.startTime);
-      int end = clockMinutes(period.endTime);
-      int duration = end - start;
-      if (start < 0 || end < 0 || duration <= 0) return new FixedDurationState(false, 45);
-      if (common < 0) common = duration;
-      else if (common != duration) return new FixedDurationState(false, common);
-    }
-    return new FixedDurationState(true, common);
+    TimetablePresetEditorController.FixedDurationState state =
+        TimetablePresetEditorController.inferFixedDuration(periods);
+    return new FixedDurationState(state.enabled, state.minutes);
   }
 
   static String updateFixedEnd(String startTime, int durationMinutes) {
-    int start = clockMinutes(startTime);
-    if (start < 0 || durationMinutes <= 0 || durationMinutes > 23 * 60 + 59 - start) {
-      return null;
-    }
-    return clock(start + durationMinutes);
-  }
-
-  private static int clockMinutes(String value) {
-    if (value == null || !value.matches("(?:[01]\\d|2[0-3]):[0-5]\\d")) return -1;
-    return Integer.parseInt(value.substring(0, 2)) * 60 + Integer.parseInt(value.substring(3, 5));
+    return TimetablePresetEditorController.updateFixedEnd(startTime, durationMinutes);
   }
 
   static List<TimetablePresetRepository.PeriodDraft> defaultPeriodDrafts() {
-    List<TimetablePresetRepository.PeriodDraft> periods = new ArrayList<>();
-    for (int number = 1; number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size(); number++) {
-      String[] range = defaultPeriodRange(number);
-      periods.add(new TimetablePresetRepository.PeriodDraft(number, range[0], range[1]));
-    }
-    return periods;
-  }
-
-  private static String[] defaultPeriodRange(int number) {
-    if (number <= 0) {
-      return null;
-    }
-    if (number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size()) {
-      return BuiltInPeriodDefinitions.PERIOD_TIMES.get(number - 1).split("–", -1);
-    }
-    String[] previous = defaultPeriodRange(number - 1);
-    if (previous == null) {
-      return null;
-    }
-    int previousEnd = clockMinutes(previous[1]);
-    int start = previousEnd < 0 ? -1 : previousEnd + 10;
-    int end = start < 0 ? -1 : start + 45;
-    if (end > 23 * 60 + 59) {
-      return null;
-    }
-    return new String[] {clock(start), clock(end)};
+    return TimetablePresetEditorController.defaultPeriodDrafts();
   }
 
   private void addLanguageSelector(LinearLayout target) {

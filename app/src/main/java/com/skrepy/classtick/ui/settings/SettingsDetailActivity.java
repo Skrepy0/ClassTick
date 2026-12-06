@@ -1723,7 +1723,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   static List<TimetablePresetRepository.PeriodDraft> defaultPeriodDrafts() {
     List<TimetablePresetRepository.PeriodDraft> periods = new ArrayList<>();
-    for (int number = 1; number <= 12; number++) {
+    for (int number = 1; number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size(); number++) {
       String[] range = defaultPeriodRange(number);
       periods.add(new TimetablePresetRepository.PeriodDraft(number, range[0], range[1]));
     }

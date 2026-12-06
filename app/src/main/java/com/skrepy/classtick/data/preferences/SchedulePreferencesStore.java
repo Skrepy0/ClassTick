@@ -1,6 +1,7 @@
 package com.skrepy.classtick.data.preferences;
 
 import android.content.Context;
+import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.datastore.core.DataStore;
 import androidx.datastore.preferences.core.MutablePreferences;
@@ -24,6 +25,8 @@ import kotlinx.coroutines.Dispatchers;
 import kotlinx.coroutines.flow.FlowKt;
 
 public class SchedulePreferencesStore {
+  private static final String TAG = "SchedulePreferencesStore";
+
   public static final class InterfaceSettings {
     @Nullable public final String themeColor;
     @Nullable public final String backgroundUri;
@@ -105,7 +108,11 @@ public class SchedulePreferencesStore {
 
   void reportWriteFailure(Throwable error) {
     Consumer<Throwable> listener = writeErrorListener;
-    if (listener != null) listener.accept(error);
+    if (listener != null) {
+      listener.accept(error);
+    } else {
+      Log.e(TAG, "Failed to persist preferences", error);
+    }
   }
 
   public void readActiveTimetableId(ActiveTimetableCallback callback) {

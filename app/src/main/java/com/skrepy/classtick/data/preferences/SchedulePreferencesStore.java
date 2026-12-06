@@ -12,6 +12,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.EmptyCoroutineContext;
 import kotlin.jvm.functions.Function0;
@@ -84,6 +85,7 @@ public class SchedulePreferencesStore {
   private final Executor executor;
   @Nullable private final ExecutorService executorService;
   @Nullable private final Context context;
+  @Nullable private volatile Consumer<Throwable> writeErrorListener;
 
   public SchedulePreferencesStore(Context context) {
     this.context = context.getApplicationContext();
@@ -95,6 +97,15 @@ public class SchedulePreferencesStore {
     this.context = null;
     this.executorService = null;
     this.executor = Runnable::run;
+  }
+
+  public void setWriteErrorListener(@Nullable Consumer<Throwable> listener) {
+    writeErrorListener = listener;
+  }
+
+  void reportWriteFailure(Throwable error) {
+    Consumer<Throwable> listener = writeErrorListener;
+    if (listener != null) listener.accept(error);
   }
 
   public void readActiveTimetableId(ActiveTimetableCallback callback) {
@@ -199,8 +210,8 @@ public class SchedulePreferencesStore {
                       return mutablePreferences.toPreferences();
                     }
                   });
-            } catch (Throwable ignored) {
-              // Preference persistence must not crash the settings screen.
+            } catch (Exception error) {
+              reportWriteFailure(error);
             }
           });
     } catch (RejectedExecutionException ignored) {
@@ -223,8 +234,8 @@ public class SchedulePreferencesStore {
               return mutablePreferences.toPreferences();
             }
           });
-    } catch (Throwable ignored) {
-      // Preference persistence must not crash the settings screen.
+    } catch (Exception error) {
+      reportWriteFailure(error);
     }
   }
 
@@ -243,8 +254,8 @@ public class SchedulePreferencesStore {
                       return mutablePreferences.toPreferences();
                     }
                   });
-            } catch (Throwable ignored) {
-              // Preference persistence must not crash the timetable screen.
+            } catch (Exception error) {
+              reportWriteFailure(error);
             }
           });
     } catch (RejectedExecutionException ignored) {
@@ -267,8 +278,8 @@ public class SchedulePreferencesStore {
                       return mutablePreferences.toPreferences();
                     }
                   });
-            } catch (Throwable ignored) {
-              // Preference persistence must not crash the timetable screen.
+            } catch (Exception error) {
+              reportWriteFailure(error);
             }
           });
     } catch (RejectedExecutionException ignored) {
@@ -328,8 +339,8 @@ public class SchedulePreferencesStore {
                       return transform.apply(preferences);
                     }
                   });
-            } catch (Throwable ignored) {
-              // Preference persistence must not crash the owning screen.
+            } catch (Exception error) {
+              reportWriteFailure(error);
             }
           });
     } catch (RejectedExecutionException ignored) {

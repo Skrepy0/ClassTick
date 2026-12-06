@@ -15,7 +15,6 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -41,12 +40,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.card.MaterialCardView;
 import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
-import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
-import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
-import com.skrepy.classtick.ui.home.CourseBlockDisplayRules;
-import com.skrepy.classtick.ui.home.EntryWeekGeometry;
+import com.skrepy.classtick.ui.home.TimetableHomeRenderer;
 import com.skrepy.classtick.ui.home.TimetableHomeUiState;
 import com.skrepy.classtick.ui.home.TimetableHomeViewModel;
 import com.skrepy.classtick.ui.home.WeekSwipeGesture;
@@ -56,28 +52,10 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
-  private static final int TIME_COLUMN_WIDTH_DP = 36;
-  private static final int HEADER_HEIGHT_DP = 46;
-  private static final int PERIOD_HEIGHT_DP = 64;
-  private static final int ENTRY_INSET_DP = 1;
-  private static final int ENTRY_HEIGHT_INSET_DP = 2;
-  private static final float ENTRY_TITLE_TEXT_SIZE_SP = 11f;
-  private static final float ENTRY_DETAIL_TEXT_SIZE_SP = 9f;
-  private static final int[] DAY_NAME_IDS = {
-    R.string.home_day_1,
-    R.string.home_day_2,
-    R.string.home_day_3,
-    R.string.home_day_4,
-    R.string.home_day_5,
-    R.string.home_day_6,
-    R.string.home_day_7
-  };
-
   private TextView timetableName;
   private TextView weekLabel;
   private TextView weekRange;
@@ -95,6 +73,7 @@ public class MainActivity extends AppCompatActivity {
   private View mainRoot;
   private SchedulePreferencesStore preferencesStore;
   private TimetableHomeViewModel viewModel;
+  private TimetableHomeRenderer homeRenderer;
   private boolean showAllCourses;
   private boolean showPeriodTimes = true;
   private boolean showDayNumbers;
@@ -138,6 +117,7 @@ public class MainActivity extends AppCompatActivity {
     retryButton = findViewById(R.id.home_retry);
     createTimetableButton = findViewById(R.id.home_create_timetable);
     daysContainer = findViewById(R.id.home_days_container);
+    homeRenderer = new TimetableHomeRenderer(this);
     emptyState = findViewById(R.id.home_empty_state);
     emptyStateMessage = findViewById(R.id.home_empty_message);
     errorState = findViewById(R.id.home_error_state);
@@ -390,6 +370,10 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void render(TimetableHomeUiState state) {
+    renderWithRenderer(state);
+  }
+
+  private void renderWithRenderer(TimetableHomeUiState state) {
     showAllCourses = viewModel.isShowingAllCourses();
     updateShowAllCoursesButton();
     boolean preserveTransitionGrid =
@@ -414,7 +398,20 @@ public class MainActivity extends AppCompatActivity {
       timetableName.setText(R.string.home_loading);
       weekLabel.setText(R.string.home_loading);
       weekRange.setText(R.string.home_week_range_placeholder);
-      renderDays(emptyDays());
+      homeRenderer.render(
+          new TimetableHomeRenderer.HomeRenderInput(
+              TimetableHomeRenderer.RenderState.LOADING,
+              "",
+              null,
+              1,
+              1,
+              emptyDays(),
+              Collections.emptyList(),
+              showPeriodTimes,
+              showDayNumbers,
+              showCourseCategory),
+          daysContainer,
+          rendererCallbacks());
       animateWeekGrid(pendingWeekDirection);
       pendingWeekDirection = 0;
       return;
@@ -425,7 +422,20 @@ public class MainActivity extends AppCompatActivity {
       timetableName.setText(R.string.home_no_active_timetable);
       weekLabel.setText(getString(R.string.home_week_label, 1, 16));
       weekRange.setText(R.string.home_week_range_placeholder);
-      renderDays(emptyDays());
+      homeRenderer.render(
+          new TimetableHomeRenderer.HomeRenderInput(
+              TimetableHomeRenderer.RenderState.EMPTY,
+              "",
+              null,
+              1,
+              1,
+              emptyDays(),
+              Collections.emptyList(),
+              showPeriodTimes,
+              showDayNumbers,
+              showCourseCategory),
+          daysContainer,
+          rendererCallbacks());
       animateWeekGrid(pendingWeekDirection);
       pendingWeekDirection = 0;
       return;
@@ -440,7 +450,22 @@ public class MainActivity extends AppCompatActivity {
       errorMessage.setText(error.message);
       retryButton.setVisibility(error.canRetry ? View.VISIBLE : View.GONE);
       errorState.setVisibility(View.VISIBLE);
-      renderDays(emptyDays());
+      homeRenderer.render(
+          new TimetableHomeRenderer.HomeRenderInput(
+              TimetableHomeRenderer.RenderState.ERROR,
+              "",
+              null,
+              1,
+              1,
+              emptyDays(),
+              Collections.emptyList(),
+              showPeriodTimes,
+              showDayNumbers,
+              showCourseCategory,
+              error.message,
+              error.canRetry),
+          daysContainer,
+          rendererCallbacks());
       animateWeekGrid(pendingWeekDirection);
       pendingWeekDirection = 0;
       return;
@@ -482,9 +507,47 @@ public class MainActivity extends AppCompatActivity {
     weekRange.setText(formatWeekRange(startDate, currentWeek));
     previousWeek.setEnabled(currentWeek > 1);
     nextWeek.setEnabled(currentWeek < totalWeeks);
-    renderDays(days, presetPeriods);
+    if (homeRenderer != null) {
+      homeRenderer.render(
+          new TimetableHomeRenderer.HomeRenderInput(
+              isEmpty
+                  ? TimetableHomeRenderer.RenderState.EMPTY
+                  : TimetableHomeRenderer.RenderState.READY,
+              name,
+              renderedWeekStartDate,
+              currentWeek,
+              totalWeeks,
+              days,
+              presetPeriods,
+              showPeriodTimes,
+              showDayNumbers,
+              showCourseCategory),
+          daysContainer,
+          rendererCallbacks());
+    }
     animateWeekGrid(pendingWeekDirection);
     pendingWeekDirection = 0;
+  }
+
+  private TimetableHomeRenderer.HomeRenderCallbacks rendererCallbacks() {
+    return new TimetableHomeRenderer.HomeRenderCallbacks() {
+      @Override
+      public void onCourseClick(List<ScheduleEntry> entries) {
+        showCourseDetails(entries);
+      }
+
+      @Override
+      public void onEmpty() {
+        emptyState.setVisibility(View.VISIBLE);
+      }
+
+      @Override
+      public void onError(String message, boolean canRetry) {
+        errorMessage.setText(message);
+        retryButton.setVisibility(canRetry ? View.VISIBLE : View.GONE);
+        errorState.setVisibility(View.VISIBLE);
+      }
+    };
   }
 
   private void requestWeekChange(int direction) {
@@ -623,7 +686,7 @@ public class MainActivity extends AppCompatActivity {
 
   private List<List<ScheduleEntry>> emptyDays() {
     List<List<ScheduleEntry>> days = new ArrayList<>();
-    for (int day = 0; day < DAY_NAME_IDS.length; day++) {
+    for (int day = 0; day < TimetableHomeRenderer.DAY_COUNT; day++) {
       days.add(new ArrayList<>());
     }
     return days;
@@ -641,287 +704,6 @@ public class MainActivity extends AppCompatActivity {
     } catch (DateTimeParseException error) {
       return getString(R.string.home_week_range_placeholder);
     }
-  }
-
-  private void renderDays(List<List<ScheduleEntry>> days) {
-    renderDays(days, new ArrayList<>());
-  }
-
-  private void renderDays(
-      List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
-    int periodCount = findPeriodCount(days, presetPeriods);
-    Map<Integer, String> periodTimes = findPeriodTimes(days, presetPeriods);
-    int clockRangeRows = findClockRangeRowCount(days, periodCount, periodTimes);
-
-    LinearLayout grid = new LinearLayout(this);
-    grid.setOrientation(LinearLayout.HORIZONTAL);
-    grid.setLayoutParams(new FrameLayout.LayoutParams(-1, -2));
-    grid.addView(buildTimeColumn(periodCount, clockRangeRows, periodTimes));
-    for (int dayIndex = 0; dayIndex < DAY_NAME_IDS.length; dayIndex++) {
-      grid.addView(
-          buildDayColumn(
-              dayIndex + 1, days.get(dayIndex), periodCount, clockRangeRows, periodTimes));
-    }
-    daysContainer.addView(grid);
-  }
-
-  private View buildTimeColumn(
-      int periodCount, int clockRangeRows, Map<Integer, String> periodTimes) {
-    LinearLayout column = new LinearLayout(this);
-    column.setOrientation(LinearLayout.VERTICAL);
-    column.setLayoutParams(new LinearLayout.LayoutParams(dp(TIME_COLUMN_WIDTH_DP), -2));
-    column.addView(createHeaderText(getString(R.string.home_period_header)));
-
-    LinearLayout body = new LinearLayout(this);
-    body.setOrientation(LinearLayout.VERTICAL);
-    for (int period = 1; period <= periodCount; period++) {
-      TextView cell = createPeriodCell(period, periodTimes.get(period));
-      body.addView(cell);
-    }
-    for (int row = 0; row < clockRangeRows; row++) {
-      body.addView(createPeriodCell(0, null));
-    }
-    column.addView(body);
-    return column;
-  }
-
-  private View buildDayColumn(
-      int dayOfWeek,
-      List<ScheduleEntry> entries,
-      int periodCount,
-      int clockRangeRows,
-      Map<Integer, String> periodTimes) {
-    LinearLayout column = new LinearLayout(this);
-    column.setOrientation(LinearLayout.VERTICAL);
-    column.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-    column.addView(createHeaderText(formatDayHeader(dayOfWeek)));
-
-    int bodyHeight = dp((periodCount + clockRangeRows) * PERIOD_HEIGHT_DP);
-    FrameLayout body = new FrameLayout(this);
-    body.setLayoutParams(new LinearLayout.LayoutParams(-1, bodyHeight));
-    addGridLines(body, periodCount + clockRangeRows);
-
-    int clockRangeIndex = 0;
-    List<EntryLayout> entryLayouts = new ArrayList<>();
-    for (ScheduleEntry entry : entries) {
-      boolean hasPeriods = entry.startPeriod != null && entry.endPeriod != null;
-      int topRow;
-      int rowSpan;
-      int topOffsetDp;
-      int heightDp;
-      if (hasPeriods) {
-        topRow = Math.max(0, entry.startPeriod - 1);
-        rowSpan = Math.max(1, entry.endPeriod - entry.startPeriod + 1);
-        topOffsetDp = topRow * PERIOD_HEIGHT_DP;
-        heightDp = rowSpan * PERIOD_HEIGHT_DP - ENTRY_HEIGHT_INSET_DP;
-      } else {
-        ClockRangePlacement placement = findClockRangePlacement(entry, periodCount, periodTimes);
-        if (placement != null) {
-          topOffsetDp = placement.topOffsetDp;
-          heightDp = placement.heightDp - ENTRY_HEIGHT_INSET_DP;
-        } else {
-          topRow = periodCount + clockRangeIndex++;
-          rowSpan = 1;
-          topOffsetDp = topRow * PERIOD_HEIGHT_DP;
-          heightDp = rowSpan * PERIOD_HEIGHT_DP - ENTRY_HEIGHT_INSET_DP;
-        }
-      }
-      entryLayouts.add(new EntryLayout(entry, topOffsetDp, heightDp));
-    }
-    List<EntryGroupLayout> entryGroups = groupOverlappingEntries(entryLayouts);
-    for (EntryGroupLayout group : entryGroups) {
-      View entryView = createGridEntryView(group, body);
-      EntryWeekGeometry.Geometry geometry = group.geometryForWeek(renderedWeekNumber);
-      FrameLayout.LayoutParams params =
-          new FrameLayout.LayoutParams(-1, Math.max(dp(1), dp(geometry.height)));
-      params.topMargin = dp(geometry.topOffset + ENTRY_INSET_DP);
-      params.leftMargin = dp(ENTRY_INSET_DP);
-      params.rightMargin = dp(ENTRY_INSET_DP);
-      entryView.setLayoutParams(params);
-      body.addView(entryView);
-      group.view = entryView;
-    }
-    column.addView(body);
-    return column;
-  }
-
-  private TextView createHeaderText(String text) {
-    TextView header = new TextView(this);
-    header.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(HEADER_HEIGHT_DP)));
-    header.setGravity(Gravity.CENTER);
-    header.setText(text);
-    header.setTextColor(Color.BLACK);
-    header.setTextSize(12);
-    header.setTypeface(null, android.graphics.Typeface.BOLD);
-    return header;
-  }
-
-  private TextView createPeriodCell(int period, String time) {
-    TextView cell = new TextView(this);
-    cell.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(PERIOD_HEIGHT_DP)));
-    cell.setGravity(Gravity.CENTER);
-    cell.setText(period == 0 ? "" : formatPeriodCell(period, time));
-    cell.setTextColor(Color.BLACK);
-    cell.setTextSize(11);
-    return cell;
-  }
-
-  private String formatPeriodCell(int period, String time) {
-    if (!showPeriodTimes) {
-      return String.valueOf(period);
-    }
-    if (time == null || time.trim().isEmpty()) {
-      return String.valueOf(period);
-    }
-    String[] parts = time.split("[–-]", -1);
-    if (parts.length == 2) {
-      return period + "\n" + parts[0].trim() + "\n" + parts[1].trim();
-    }
-    return period + "\n" + time;
-  }
-
-  private String formatDayHeader(int dayOfWeek) {
-    String dayName = getString(DAY_NAME_IDS[dayOfWeek - 1]);
-    if (!showDayNumbers || renderedWeekStartDate == null) {
-      return dayName;
-    }
-    try {
-      LocalDate date = LocalDate.parse(renderedWeekStartDate).plusDays(dayOfWeek - 1L);
-      return dayName + "\n" + date.getDayOfMonth();
-    } catch (DateTimeParseException error) {
-      return dayName;
-    }
-  }
-
-  @Nullable
-  private String weekStartDate(@Nullable String startDate, int currentWeek) {
-    if (startDate == null || startDate.trim().isEmpty()) {
-      return null;
-    }
-    try {
-      return LocalDate.parse(startDate).plusWeeks(currentWeek - 1L).toString();
-    } catch (DateTimeParseException error) {
-      return null;
-    }
-  }
-
-  private void addGridLines(FrameLayout body, int rowCount) {
-    int lineColor =
-        ColorUtils.blendARGB(
-            ContextCompat.getColor(this, R.color.settings_background),
-            ContextCompat.getColor(this, R.color.settings_muted),
-            0.35f);
-    for (int row = 0; row <= rowCount; row++) {
-      View line = new View(this);
-      line.setBackgroundColor(lineColor);
-      FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, 1);
-      params.topMargin = dp(row * PERIOD_HEIGHT_DP);
-      body.addView(line, params);
-    }
-  }
-
-  private View createGridEntryView(EntryGroupLayout group, ViewGroup parent) {
-    ScheduleEntry entry = group.representative(renderedWeekNumber);
-    MaterialCardView card =
-        (MaterialCardView)
-            LayoutInflater.from(this).inflate(R.layout.item_schedule_entry, parent, false);
-    boolean nonCurrentWeek = entry.weekNumber != renderedWeekNumber;
-    int rawBackgroundColor = parseCourseColor(entry.color);
-    int backgroundColor =
-        nonCurrentWeek
-            ? ColorUtils.blendARGB(
-                rawBackgroundColor,
-                ContextCompat.getColor(this, R.color.settings_background),
-                0.62f)
-            : rawBackgroundColor;
-    card.setCardBackgroundColor(backgroundColor);
-    card.setAlpha(1f);
-    card.setRadius(dp(8));
-    card.setCardElevation(dp(2));
-    card.setStrokeWidth(dp(1));
-    card.setContentPadding(dp(5), dp(5), dp(5), dp(5));
-    card.setClickable(true);
-    card.setFocusable(true);
-    card.setOnClickListener(view -> showCourseDetails(group.entries));
-
-    int textColor = Color.WHITE;
-    card.setStrokeColor(
-        ColorStateList.valueOf(
-            ColorUtils.setAlphaComponent(Color.WHITE, nonCurrentWeek ? 82 : 168)));
-    TextView courseName = card.findViewById(R.id.entry_course_name);
-    courseName.setText(entry.courseName);
-    courseName.setTextColor(textColor);
-    courseName.setTextSize(ENTRY_TITLE_TEXT_SIZE_SP);
-    courseName.setMaxLines(CourseMeetingEntity.MODE_CLOCK_RANGE.equals(entry.timeMode) ? 6 : 4);
-    courseName.setEllipsize(TextUtils.TruncateAt.END);
-
-    TextView category = card.findViewById(R.id.entry_category);
-    if (showCourseCategory && hasText(entry.category)) {
-      category.setVisibility(View.VISIBLE);
-      category.setText(entry.category);
-      category.setTextColor(textColor);
-      category.setMaxLines(2);
-      category.setEllipsize(TextUtils.TruncateAt.END);
-      category.setBackground(createBadgeBackground(textColor));
-    } else {
-      category.setVisibility(View.GONE);
-    }
-
-    LinearLayout textContent = card.findViewById(R.id.entry_text_content);
-    if (textContent != null) {
-      int bottomPadding = nonCurrentWeek || group.entries.size() > 1 ? dp(18) : dp(2);
-      textContent.setPadding(
-          textContent.getPaddingLeft(),
-          textContent.getPaddingTop(),
-          textContent.getPaddingRight(),
-          bottomPadding);
-    }
-
-    TextView time = card.findViewById(R.id.entry_time);
-    String detail =
-        CourseBlockDisplayRules.formatTime(
-            entry.timeMode, entry.periodLabel, entry.displayTime, entry.startTime, entry.endTime);
-    if (detail == null) {
-      time.setVisibility(View.GONE);
-    } else {
-      time.setText(detail.replace('–', '\n'));
-      time.setTextColor(textColor);
-      time.setTextSize(ENTRY_DETAIL_TEXT_SIZE_SP);
-      time.setMaxLines(2);
-      time.setEllipsize(null);
-    }
-
-    TextView location = card.findViewById(R.id.entry_location);
-    String locationText = CourseBlockDisplayRules.formatLocation(entry.location);
-    if (locationText.isEmpty()) {
-      location.setVisibility(View.GONE);
-    } else {
-      location.setText(locationText);
-      location.setTextColor(textColor);
-      location.setTextSize(ENTRY_DETAIL_TEXT_SIZE_SP);
-      location.setMaxLines(2);
-      location.setEllipsize(TextUtils.TruncateAt.END);
-    }
-    TextView weekBadge = card.findViewById(R.id.entry_week_badge);
-    if (nonCurrentWeek) {
-      weekBadge.setVisibility(View.VISIBLE);
-      weekBadge.setTextColor(Color.WHITE);
-      weekBadge.setBackground(createBadgeBackground(Color.WHITE));
-    } else {
-      weekBadge.setVisibility(View.GONE);
-    }
-    ImageView conflictCorner = card.findViewById(R.id.entry_conflict_corner);
-    if (group.entries.size() > 1) {
-      conflictCorner.setVisibility(View.VISIBLE);
-      conflictCorner.setColorFilter(ColorUtils.setAlphaComponent(Color.WHITE, 32));
-    } else {
-      conflictCorner.setVisibility(View.GONE);
-    }
-    card.setContentDescription(
-        group.entries.size() > 1
-            ? getString(R.string.home_course_conflict_content_description, entry.courseName)
-            : entry.courseName);
-    return card;
   }
 
   private void showCourseDetails(List<ScheduleEntry> entries) {
@@ -1301,248 +1083,20 @@ public class MainActivity extends AppCompatActivity {
     return ColorUtils.setAlphaComponent(themeAccentColor(), 34);
   }
 
-  private List<EntryGroupLayout> groupOverlappingEntries(List<EntryLayout> layouts) {
-    layouts.sort(
-        (left, right) -> {
-          int topCompare = Integer.compare(left.topOffsetDp, right.topOffsetDp);
-          return topCompare != 0
-              ? topCompare
-              : Integer.compare(right.bottomOffsetDp(), left.bottomOffsetDp());
-        });
-    List<EntryGroupLayout> groups = new ArrayList<>();
-    EntryGroupLayout current = null;
-    for (EntryLayout layout : layouts) {
-      if (current == null || layout.topOffsetDp >= current.bottomOffsetDp) {
-        current = new EntryGroupLayout();
-        groups.add(current);
-      }
-      current.entries.add(layout.entry);
-      current.layouts.add(layout);
-      current.topOffsetDp = Math.min(current.topOffsetDp, layout.topOffsetDp);
-      current.bottomOffsetDp = Math.max(current.bottomOffsetDp, layout.bottomOffsetDp());
-    }
-    for (EntryGroupLayout group : groups) {
-      group.heightDp = Math.max(1, group.bottomOffsetDp - group.topOffsetDp);
-    }
-    return groups;
-  }
-
-  private GradientDrawable createBadgeBackground(int textColor) {
-    GradientDrawable background = new GradientDrawable();
-    background.setColor(ColorUtils.setAlphaComponent(textColor, 42));
-    background.setCornerRadius(dp(6));
-    return background;
-  }
-
-  private int findPeriodCount(
-      List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
-    int maxPeriod =
-        presetPeriods.isEmpty()
-            ? BuiltInPeriodDefinitions.PERIOD_TIMES.size()
-            : presetPeriods.size();
-    for (List<ScheduleEntry> entries : days) {
-      for (ScheduleEntry entry : entries) {
-        if (entry.endPeriod != null) {
-          maxPeriod = Math.max(maxPeriod, entry.endPeriod);
-        }
-      }
-    }
-    return maxPeriod;
-  }
-
-  private int findClockRangeRowCount(
-      List<List<ScheduleEntry>> days, int periodCount, Map<Integer, String> periodTimes) {
-    int maxCount = 0;
-    for (List<ScheduleEntry> entries : days) {
-      int count = 0;
-      for (ScheduleEntry entry : entries) {
-        if ((entry.startPeriod == null || entry.endPeriod == null)
-            && findClockRangePlacement(entry, periodCount, periodTimes) == null) {
-          count++;
-        }
-      }
-      maxCount = Math.max(maxCount, count);
-    }
-    return maxCount;
-  }
-
-  private Map<Integer, String> findPeriodTimes(
-      List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
-    Map<Integer, String> periodTimes = new HashMap<>();
-    if (presetPeriods.isEmpty()) {
-      for (int period = 1; period <= BuiltInPeriodDefinitions.PERIOD_TIMES.size(); period++) {
-        periodTimes.put(period, BuiltInPeriodDefinitions.PERIOD_TIMES.get(period - 1));
-      }
-    } else {
-      for (TimetablePresetPeriodEntity period : presetPeriods) {
-        periodTimes.put(period.number, period.startTime + "–" + period.endTime);
-      }
-    }
-    for (List<ScheduleEntry> entries : days) {
-      for (ScheduleEntry entry : entries) {
-        if (entry.startPeriod != null && entry.displayTime != null) {
-          periodTimes.putIfAbsent(entry.startPeriod, entry.displayTime);
-        }
-      }
-    }
-    return periodTimes;
-  }
-
-  @Nullable
-  private ClockRangePlacement findClockRangePlacement(
-      ScheduleEntry entry, int periodCount, Map<Integer, String> periodTimes) {
-    if (entry.startTime == null || entry.endTime == null || periodCount <= 0) {
-      return null;
-    }
-    int startMinutes = parseClockMinutes(entry.startTime);
-    int endMinutes = parseClockMinutes(entry.endTime);
-    if (startMinutes < 0 || endMinutes <= startMinutes) {
-      return null;
-    }
-
-    int first = -1;
-    int last = -1;
-    for (int period = 1; period <= periodCount; period++) {
-      int[] range = parsePeriodRange(periodTimes.get(period));
-      if (range == null) {
-        continue;
-      }
-      if (first < 0 && range[1] > startMinutes) {
-        first = period;
-      }
-      if (range[0] < endMinutes) {
-        last = period;
-      }
-    }
-    if (first < 0) {
-      first = periodCount;
-    }
-    if (last < first) {
-      last = first;
-    }
-
-    int[] firstRange = parsePeriodRange(periodTimes.get(first));
-    int[] lastRange = parsePeriodRange(periodTimes.get(last));
-    if (firstRange == null || lastRange == null) {
-      return null;
-    }
-
-    // A clock-range card may end part-way through its last timetable period.
-    // Keep the existing period grid, but interpolate within the first/last row
-    // so the card's bottom represents the actual end time instead of the end
-    // of the whole period.
-    float topPosition = first - 1;
-    if (startMinutes >= firstRange[0] && startMinutes < firstRange[1]) {
-      topPosition += (startMinutes - firstRange[0]) / (float) (firstRange[1] - firstRange[0]);
-    }
-
-    float bottomPosition = last;
-    if (endMinutes > lastRange[0] && endMinutes <= lastRange[1]) {
-      bottomPosition =
-          last - 1 + (endMinutes - lastRange[0]) / (float) (lastRange[1] - lastRange[0]);
-    }
-    if (bottomPosition <= topPosition) {
-      bottomPosition = topPosition + (1f / PERIOD_HEIGHT_DP);
-    }
-
-    return new ClockRangePlacement(
-        Math.round(topPosition * PERIOD_HEIGHT_DP),
-        Math.max(1, Math.round((bottomPosition - topPosition) * PERIOD_HEIGHT_DP)));
-  }
-
-  @Nullable
-  private int[] parsePeriodRange(@Nullable String value) {
-    if (value == null) {
-      return null;
-    }
-    String[] parts = value.split("[–-]", -1);
-    if (parts.length != 2) {
-      return null;
-    }
-    int start = parseClockMinutes(parts[0].trim());
-    int end = parseClockMinutes(parts[1].trim());
-    if (start < 0 || end <= start) {
-      return null;
-    }
-    return new int[] {start, end};
-  }
-
-  private int parseClockMinutes(@Nullable String value) {
-    if (value == null || !value.matches("(?:[01]\\d|2[0-3]):[0-5]\\d")) {
-      return -1;
-    }
-    return Integer.parseInt(value.substring(0, 2)) * 60 + Integer.parseInt(value.substring(3, 5));
-  }
-
-  private static final class ClockRangePlacement {
-    final int topOffsetDp;
-    final int heightDp;
-
-    ClockRangePlacement(int topOffsetDp, int heightDp) {
-      this.topOffsetDp = topOffsetDp;
-      this.heightDp = heightDp;
-    }
-  }
-
-  private static final class EntryLayout {
-    final ScheduleEntry entry;
-    final int topOffsetDp;
-    final int heightDp;
-
-    EntryLayout(ScheduleEntry entry, int topOffsetDp, int heightDp) {
-      this.entry = entry;
-      this.topOffsetDp = topOffsetDp;
-      this.heightDp = heightDp;
-    }
-
-    int bottomOffsetDp() {
-      return topOffsetDp + heightDp + ENTRY_HEIGHT_INSET_DP;
-    }
-  }
-
-  private static final class EntryGroupLayout {
-    final List<ScheduleEntry> entries = new ArrayList<>();
-    final List<EntryLayout> layouts = new ArrayList<>();
-    int topOffsetDp = Integer.MAX_VALUE;
-    int bottomOffsetDp;
-    int heightDp;
-    @Nullable View view;
-
-    EntryWeekGeometry.Geometry geometryForWeek(int weekNumber) {
-      List<EntryWeekGeometry.Span> spans = new ArrayList<>();
-      for (EntryLayout layout : layouts) {
-        spans.add(
-            new EntryWeekGeometry.Span(
-                layout.entry.weekNumber, layout.topOffsetDp, layout.heightDp));
-      }
-      EntryWeekGeometry.Geometry geometry = EntryWeekGeometry.forWeek(spans, weekNumber);
-      return new EntryWeekGeometry.Geometry(
-          geometry.topOffset, geometry.height + ENTRY_HEIGHT_INSET_DP);
-    }
-
-    ScheduleEntry representative(int currentWeek) {
-      for (ScheduleEntry entry : entries) {
-        if (entry.weekNumber == currentWeek) {
-          return entry;
-        }
-      }
-      return entries.get(0);
-    }
-  }
-
   private int parseCourseColor(String color) {
-    int fallback = ContextCompat.getColor(this, R.color.settings_accent);
-    if (color == null) {
-      return fallback;
-    }
-    try {
-      return Color.parseColor(color);
-    } catch (IllegalArgumentException error) {
-      return fallback;
-    }
+    return parseThemeColor(color);
   }
 
   private int dp(int value) {
     return Math.round(value * getResources().getDisplayMetrics().density);
+  }
+
+  private String weekStartDate(String startDate, int currentWeek) {
+    if (startDate == null || startDate.trim().isEmpty()) return null;
+    try {
+      return LocalDate.parse(startDate).plusWeeks(currentWeek - 1L).toString();
+    } catch (DateTimeParseException error) {
+      return null;
+    }
   }
 }

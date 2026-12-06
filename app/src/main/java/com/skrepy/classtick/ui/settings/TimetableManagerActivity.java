@@ -82,6 +82,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private final EditorDirtyState dirtyState = new EditorDirtyState();
   private boolean bindingPageValues;
   private boolean savingChanges;
+  private boolean openMeetingsAfterSave;
   private TextView title;
   private TextView action;
   private TextView errorText;
@@ -1012,11 +1013,14 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void openMeetingsFromCourseEditor() {
-    if (courseId == 0) {
-      if (courseName == null || courseName.getText().toString().trim().isEmpty()) {
-        showError(new IllegalArgumentException(getString(R.string.settings_course_invalid)));
-        return;
-      }
+    boolean isNewCourse = courseId == 0;
+    if (isNewCourse && (courseName == null || courseName.getText().toString().trim().isEmpty())) {
+      showError(new IllegalArgumentException(getString(R.string.settings_course_invalid)));
+      return;
+    }
+    if (TimetableManagerDisplay.shouldSaveCourseBeforeOpeningMeetings(
+        isNewCourse, dirtyState.shouldConfirmBack())) {
+      openMeetingsAfterSave = true;
       saveCourse();
     } else {
       open(PAGE_MEETINGS, timetableId, courseId);
@@ -1284,8 +1288,9 @@ public final class TimetableManagerActivity extends AppCompatActivity {
               runOnUiThread(
                   () -> {
                     dirtyState.markSaved();
-                    if (wasNewCourse) {
+                    if (wasNewCourse || openMeetingsAfterSave) {
                       courseId = savedId;
+                      openMeetingsAfterSave = false;
                       open(PAGE_MEETINGS, timetableId, savedId);
                     } else {
                       finish();

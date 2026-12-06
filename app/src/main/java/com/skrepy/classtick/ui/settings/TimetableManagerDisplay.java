@@ -19,4 +19,8 @@ final class TimetableManagerDisplay {
   static boolean isActionEnabled(boolean savingChanges) {
     return !savingChanges;
   }
+
+  static boolean shouldSaveCourseBeforeOpeningMeetings(boolean isNewCourse, boolean isDirty) {
+    return isNewCourse || isDirty;
+  }
 }

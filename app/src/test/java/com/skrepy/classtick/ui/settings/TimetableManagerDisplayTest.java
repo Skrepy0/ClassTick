@@ -31,4 +31,11 @@ public class TimetableManagerDisplayTest {
     assertFalse(
         TimetableManagerDisplay.shouldReloadOnResume(TimetableManagerActivity.PAGE_MEETINGS));
   }
+
+  @Test
+  public void dirtyExistingCourseMustSaveBeforeOpeningMeetings() {
+    assertTrue(TimetableManagerDisplay.shouldSaveCourseBeforeOpeningMeetings(false, true));
+    assertFalse(TimetableManagerDisplay.shouldSaveCourseBeforeOpeningMeetings(false, false));
+    assertTrue(TimetableManagerDisplay.shouldSaveCourseBeforeOpeningMeetings(true, false));
+  }
 }

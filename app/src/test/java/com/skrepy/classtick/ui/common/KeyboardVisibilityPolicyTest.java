@@ -14,4 +14,10 @@ public final class KeyboardVisibilityPolicyTest {
   public void noScrollingNeedsNoRetries() {
     assertArrayEquals(new long[0], KeyboardVisibilityPolicy.retryDelays(false));
   }
+
+  @Test
+  public void visibleImeRetriesEvenWhenScrollBoundsLookClear() {
+    assertArrayEquals(
+        new long[] {0L, 120L, 280L}, KeyboardVisibilityPolicy.retryDelays(false, true));
+  }
 }

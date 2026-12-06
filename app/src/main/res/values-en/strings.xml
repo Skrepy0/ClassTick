@@ -30,6 +30,8 @@
     <string name="home_course_copy_name">Copy course name</string>
     <string name="home_course_info_copied">Course information copied</string>
     <string name="home_course_name_copied">Course name copied</string>
+    <string name="home_course_details_edit">Edit course</string>
+    <string name="home_course_edit_unavailable">Unable to open course editor</string>
     <string name="home_course_details_close">Close</string>
     <string name="menu_create_timetable">Create timetable</string>
     <string name="menu_settings">Settings</string>

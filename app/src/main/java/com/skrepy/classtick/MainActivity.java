@@ -5,6 +5,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -17,12 +18,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
@@ -33,7 +34,9 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.NestedScrollView;
 import androidx.lifecycle.ViewModelProvider;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.card.MaterialCardView;
 import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
@@ -41,8 +44,11 @@ import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
+import com.skrepy.classtick.ui.home.CourseBlockDisplayRules;
+import com.skrepy.classtick.ui.home.EntryWeekGeometry;
 import com.skrepy.classtick.ui.home.TimetableHomeUiState;
 import com.skrepy.classtick.ui.home.TimetableHomeViewModel;
+import com.skrepy.classtick.ui.home.WeekSwipeGesture;
 import com.skrepy.classtick.ui.settings.SettingsActivity;
 import com.skrepy.classtick.ui.settings.TimetableManagerActivity;
 import java.time.LocalDate;
@@ -92,7 +98,7 @@ public class MainActivity extends AppCompatActivity {
   private TextView nextWeek;
   private Button retryButton;
   private Button createTimetableButton;
-  private LinearLayout daysContainer;
+  private FrameLayout daysContainer;
   private View emptyState;
   private TextView emptyStateMessage;
   private View errorState;
@@ -113,8 +119,10 @@ public class MainActivity extends AppCompatActivity {
   private int renderedWeekNumber = -1;
   private float touchDownX;
   private float touchDownY;
+  private boolean swipeEligible;
   private boolean trackingHorizontalSwipe;
   private boolean weekTransitionRunning;
+  private boolean swipeChildCancelled;
   private int pendingWeekDirection;
 
   @Override
@@ -172,40 +180,6 @@ public class MainActivity extends AppCompatActivity {
           pendingWeekDirection = 0;
           viewModel.goToCurrentWeek();
         });
-    findViewById(R.id.main)
-        .setOnTouchListener(
-            (view, event) -> {
-              if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                touchDownX = event.getX();
-                touchDownY = event.getY();
-                trackingHorizontalSwipe = false;
-              } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                float deltaX = event.getX() - touchDownX;
-                float deltaY = event.getY() - touchDownY;
-                if (!weekTransitionRunning
-                    && Math.abs(deltaX) >= dp(12)
-                    && Math.abs(deltaX) > Math.abs(deltaY)) {
-                  trackingHorizontalSwipe = true;
-                  float limit = weekGridDistance();
-                  daysContainer.setTranslationX(Math.max(-limit, Math.min(limit, deltaX)));
-                }
-              } else if (event.getActionMasked() == MotionEvent.ACTION_UP
-                  || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                float deltaX = event.getX() - touchDownX;
-                float deltaY = event.getY() - touchDownY;
-                if (trackingHorizontalSwipe
-                    && Math.abs(deltaX) >= dp(56)
-                    && Math.abs(deltaX) > Math.abs(deltaY)) {
-                  requestWeekChange(deltaX < 0 ? 1 : -1);
-                }
-                view.performClick();
-                if (!weekTransitionRunning) {
-                  daysContainer.animate().translationX(0f).setDuration(140).start();
-                }
-                trackingHorizontalSwipe = false;
-              }
-              return false;
-            });
     retryButton.setOnClickListener(view -> viewModel.retry());
     createTimetableButton.setOnClickListener(view -> openNewTimetableEditor());
     showAllCoursesButton.setOnClickListener(
@@ -234,6 +208,99 @@ public class MainActivity extends AppCompatActivity {
     if (viewModel != null) {
       viewModel.load();
     }
+  }
+
+  @Override
+  public boolean dispatchTouchEvent(MotionEvent event) {
+    int action = event.getActionMasked();
+    boolean wasTracking = trackingHorizontalSwipe;
+    boolean swipeHandled = handleWeekSwipeTouch(daysContainer, event);
+    boolean isTracking = trackingHorizontalSwipe;
+    if (action == MotionEvent.ACTION_DOWN) {
+      swipeChildCancelled = false;
+    }
+    if (isTracking && !swipeChildCancelled) {
+      MotionEvent cancel = MotionEvent.obtain(event);
+      cancel.setAction(MotionEvent.ACTION_CANCEL);
+      super.dispatchTouchEvent(cancel);
+      cancel.recycle();
+      swipeChildCancelled = true;
+    }
+    if (wasTracking || isTracking || (swipeHandled && action != MotionEvent.ACTION_DOWN)) {
+      if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        swipeChildCancelled = false;
+      }
+      return true;
+    }
+    return super.dispatchTouchEvent(event);
+  }
+
+  private boolean handleWeekSwipeTouch(View view, MotionEvent event) {
+    int action = event.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+      touchDownX = event.getRawX();
+      touchDownY = event.getRawY();
+      trackingHorizontalSwipe = false;
+      Rect timetableBounds = new Rect();
+      swipeEligible =
+          !weekTransitionRunning
+              && daysContainer.getGlobalVisibleRect(timetableBounds)
+              && timetableBounds.contains((int) touchDownX, (int) touchDownY);
+      return false;
+    }
+    float deltaX = event.getRawX() - touchDownX;
+    float deltaY = event.getRawY() - touchDownY;
+    if (action == MotionEvent.ACTION_MOVE && swipeEligible) {
+      if (!trackingHorizontalSwipe
+          && Math.abs(deltaY) >= dp(12)
+          && Math.abs(deltaY) >= Math.abs(deltaX)) {
+        swipeEligible = false;
+        return false;
+      }
+      if (!trackingHorizontalSwipe
+          && Math.abs(deltaX) >= dp(12)
+          && Math.abs(deltaX) > Math.abs(deltaY)) {
+        trackingHorizontalSwipe = true;
+        view.getParent().requestDisallowInterceptTouchEvent(true);
+      }
+      if (trackingHorizontalSwipe) {
+        boolean atBoundary =
+            (deltaX > 0 && renderedWeekNumber == 1)
+                || (deltaX < 0 && renderedWeekNumber > 0 && !nextWeek.isEnabled());
+        float translation = atBoundary ? deltaX * 0.22f : deltaX;
+        float limit = weekGridDistance() * 0.85f;
+        daysContainer.setTranslationX(Math.max(-limit, Math.min(limit, translation)));
+        return true;
+      }
+    }
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+      boolean owned = trackingHorizontalSwipe;
+      view.getParent().requestDisallowInterceptTouchEvent(false);
+      if (owned && action == MotionEvent.ACTION_UP) {
+        WeekSwipeGesture.Direction direction =
+            WeekSwipeGesture.resolve(swipeEligible, deltaX, deltaY, dp(56));
+        if (direction != WeekSwipeGesture.Direction.NONE) {
+          int weekDirection = direction == WeekSwipeGesture.Direction.NEXT ? 1 : -1;
+          boolean atBoundary =
+              (weekDirection < 0 && renderedWeekNumber == 1)
+                  || (weekDirection > 0 && renderedWeekNumber > 0 && !nextWeek.isEnabled());
+          if (!atBoundary && daysContainer.getChildCount() > 0) {
+            View currentGrid = daysContainer.getChildAt(0);
+            currentGrid.setTranslationX(daysContainer.getTranslationX());
+            daysContainer.setTranslationX(0f);
+          }
+          requestWeekChange(weekDirection);
+        } else {
+          daysContainer.animate().translationX(0f).setDuration(140).start();
+        }
+      } else if (owned) {
+        daysContainer.animate().translationX(0f).setDuration(140).start();
+      }
+      swipeEligible = false;
+      trackingHorizontalSwipe = false;
+      return owned;
+    }
+    return trackingHorizontalSwipe;
   }
 
   private void loadInterfaceSettings() {
@@ -338,7 +405,15 @@ public class MainActivity extends AppCompatActivity {
   private void render(TimetableHomeUiState state) {
     showAllCourses = viewModel.isShowingAllCourses();
     updateShowAllCoursesButton();
-    daysContainer.removeAllViews();
+    boolean preserveTransitionGrid =
+        weekTransitionRunning
+            && pendingWeekDirection != 0
+            && !(state instanceof TimetableHomeUiState.Loading)
+            && !(state instanceof TimetableHomeUiState.NoActiveTimetable)
+            && !(state instanceof TimetableHomeUiState.Error);
+    if (!preserveTransitionGrid) {
+      daysContainer.removeAllViews();
+    }
     emptyState.setVisibility(View.GONE);
     errorState.setVisibility(View.GONE);
     retryButton.setVisibility(View.VISIBLE);
@@ -434,24 +509,14 @@ public class MainActivity extends AppCompatActivity {
     }
     weekTransitionRunning = true;
     pendingWeekDirection = direction;
-    float distance = weekGridDistance();
     daysContainer.animate().cancel();
-    daysContainer
-        .animate()
-        .translationX(-direction * distance)
-        .alpha(0.72f)
-        .setDuration(150)
-        .withEndAction(
-            () -> {
-              daysContainer.setTranslationX(direction * distance);
-              daysContainer.setAlpha(0.72f);
-              if (direction < 0) {
-                viewModel.previousWeek();
-              } else {
-                viewModel.nextWeek();
-              }
-            })
-        .start();
+    daysContainer.setTranslationX(0f);
+    daysContainer.setAlpha(1f);
+    if (direction < 0) {
+      viewModel.previousWeek();
+    } else {
+      viewModel.nextWeek();
+    }
   }
 
   private void bounceWeekBoundary(int direction) {
@@ -480,6 +545,26 @@ public class MainActivity extends AppCompatActivity {
   private void animateWeekGrid(int direction) {
     daysContainer.animate().cancel();
     float distance = weekGridDistance();
+    if (direction != 0 && daysContainer.getChildCount() >= 2) {
+      View previousGrid = daysContainer.getChildAt(0);
+      View nextGrid = daysContainer.getChildAt(1);
+      nextGrid.setTranslationX(direction * distance);
+      nextGrid.setAlpha(1f);
+      previousGrid.setAlpha(1f);
+      previousGrid.animate().translationX(-direction * distance).setDuration(220).start();
+      nextGrid
+          .animate()
+          .translationX(0f)
+          .setDuration(220)
+          .withEndAction(
+              () -> {
+                daysContainer.removeView(previousGrid);
+                nextGrid.setTranslationX(0f);
+                weekTransitionRunning = false;
+              })
+          .start();
+      return;
+    }
     daysContainer.setAlpha(0.72f);
     daysContainer.setTranslationX(direction == 0 ? dp(18) : direction * distance);
     daysContainer
@@ -573,7 +658,7 @@ public class MainActivity extends AppCompatActivity {
 
     LinearLayout grid = new LinearLayout(this);
     grid.setOrientation(LinearLayout.HORIZONTAL);
-    grid.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+    grid.setLayoutParams(new FrameLayout.LayoutParams(-1, -2));
     grid.addView(buildTimeColumn(periodCount, clockRangeRows, periodTimes));
     for (int dayIndex = 0; dayIndex < DAY_NAME_IDS.length; dayIndex++) {
       grid.addView(
@@ -649,9 +734,10 @@ public class MainActivity extends AppCompatActivity {
     List<EntryGroupLayout> entryGroups = groupOverlappingEntries(entryLayouts);
     for (EntryGroupLayout group : entryGroups) {
       View entryView = createGridEntryView(group, body);
+      EntryWeekGeometry.Geometry geometry = group.geometryForWeek(renderedWeekNumber);
       FrameLayout.LayoutParams params =
-          new FrameLayout.LayoutParams(-1, Math.max(dp(1), dp(group.heightDp)));
-      params.topMargin = dp(group.topOffsetDp + ENTRY_INSET_DP);
+          new FrameLayout.LayoutParams(-1, Math.max(dp(1), dp(geometry.height)));
+      params.topMargin = dp(geometry.topOffset + ENTRY_INSET_DP);
       params.leftMargin = dp(ENTRY_INSET_DP);
       params.rightMargin = dp(ENTRY_INSET_DP);
       entryView.setLayoutParams(params);
@@ -793,14 +879,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     TextView time = card.findViewById(R.id.entry_time);
-    String detail = entry.periodLabel != null ? entry.periodLabel : entry.displayTime;
+    String detail =
+        CourseBlockDisplayRules.formatTime(
+            entry.timeMode, entry.periodLabel, entry.displayTime, entry.startTime, entry.endTime);
     if (detail == null) {
       time.setVisibility(View.GONE);
     } else {
-      if (entry.periodLabel == null && entry.startTime != null && entry.endTime != null) {
-        detail = entry.startTime + "\n" + entry.endTime;
-      }
-      time.setText(detail);
+      time.setText(detail.replace('–', '\n'));
       time.setTextColor(textColor);
       time.setTextSize(ENTRY_DETAIL_TEXT_SIZE_SP);
       time.setMaxLines(2);
@@ -808,10 +893,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     TextView location = card.findViewById(R.id.entry_location);
-    if (entry.location == null) {
+    String locationText = CourseBlockDisplayRules.formatLocation(entry.location);
+    if (locationText.isEmpty()) {
       location.setVisibility(View.GONE);
     } else {
-      location.setText(entry.location);
+      location.setText(locationText);
       location.setTextColor(textColor);
       location.setTextSize(ENTRY_DETAIL_TEXT_SIZE_SP);
       location.setMaxLines(2);
@@ -828,7 +914,7 @@ public class MainActivity extends AppCompatActivity {
     ImageView conflictCorner = card.findViewById(R.id.entry_conflict_corner);
     if (group.entries.size() > 1) {
       conflictCorner.setVisibility(View.VISIBLE);
-      conflictCorner.setColorFilter(ColorUtils.setAlphaComponent(Color.WHITE, 102));
+      conflictCorner.setColorFilter(ColorUtils.setAlphaComponent(Color.WHITE, 32));
     } else {
       conflictCorner.setVisibility(View.GONE);
     }
@@ -860,17 +946,6 @@ public class MainActivity extends AppCompatActivity {
     handleParams.bottomMargin = dp(16);
     sheet.addView(handle, handleParams);
 
-    TextView title = new TextView(this);
-    title.setText(R.string.home_course_details_title);
-    title.setTextColor(themeTextColor());
-    title.setTextSize(22);
-    title.setTypeface(null, android.graphics.Typeface.BOLD);
-    title.setPadding(0, 0, 0, dp(12));
-    sheet.addView(title);
-
-    ScrollView scroll = new ScrollView(this);
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
     int selectedIndex = 0;
     for (int index = 0; index < entries.size(); index++) {
       if (entries.get(index).weekNumber == renderedWeekNumber) {
@@ -878,6 +953,30 @@ public class MainActivity extends AppCompatActivity {
         break;
       }
     }
+
+    LinearLayout titleBar = new LinearLayout(this);
+    titleBar.setGravity(Gravity.CENTER_VERTICAL);
+    titleBar.setPadding(0, 0, 0, dp(12));
+
+    TextView title = new TextView(this);
+    title.setText(R.string.home_course_details_title);
+    title.setTextColor(themeTextColor());
+    title.setTextSize(22);
+    title.setTypeface(null, android.graphics.Typeface.BOLD);
+    titleBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+    ScheduleEntry[] selectedEntry = {entries.get(selectedIndex)};
+    ImageButton edit =
+        createDetailsIconButton(R.drawable.ic_edit, R.string.home_course_details_edit);
+    edit.setOnClickListener(view -> openCourseEditor(selectedEntry[0], dialog));
+    titleBar.addView(edit, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    sheet.addView(titleBar);
+
+    NestedScrollView scroll = new NestedScrollView(this);
+    scroll.setFillViewport(true);
+    scroll.setNestedScrollingEnabled(true);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
     LinearLayout selectedDetails = new LinearLayout(this);
     selectedDetails.setOrientation(LinearLayout.VERTICAL);
     selectedDetails.addView(createCourseDetailsCard(entries.get(selectedIndex)));
@@ -922,6 +1021,7 @@ public class MainActivity extends AppCompatActivity {
             View checked = group.findViewById(checkedId);
             if (checked instanceof RadioButton && checked.getTag() instanceof Integer) {
               int index = (Integer) checked.getTag();
+              selectedEntry[0] = entries.get(index);
               selectedDetails.removeAllViews();
               selectedDetails.addView(createCourseDetailsCard(entries.get(index)));
             }
@@ -933,21 +1033,56 @@ public class MainActivity extends AppCompatActivity {
     scroll.addView(content);
     sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-    com.google.android.material.button.MaterialButton close =
-        new com.google.android.material.button.MaterialButton(this);
-    close.setText(R.string.home_course_details_close);
-    close.setAllCaps(false);
-    close.setTextColor(themeTextColor());
-    close.setBackgroundTintList(ColorStateList.valueOf(themeInputColor()));
-    close.setCornerRadius(dp(16));
+    ImageButton close =
+        createDetailsIconButton(R.drawable.ic_close, R.string.home_course_details_close);
     close.setOnClickListener(view -> dialog.dismiss());
-    LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-2, dp(44));
+    LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(44), dp(44));
     closeParams.gravity = Gravity.END;
     closeParams.topMargin = dp(12);
     sheet.addView(close, closeParams);
 
     dialog.setContentView(sheet);
+    dialog.setOnShowListener(
+        ignored -> {
+          FrameLayout bottomSheet =
+              dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+          if (bottomSheet != null) {
+            BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
+            behavior.setSkipCollapsed(true);
+            behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+          }
+        });
     dialog.show();
+  }
+
+  private ImageButton createDetailsIconButton(int iconRes, int descriptionRes) {
+    ImageButton button = new ImageButton(this);
+    button.setImageResource(iconRes);
+    button.setColorFilter(Color.BLACK);
+    button.setContentDescription(getString(descriptionRes));
+    button.setBackground(createRoundedColorBackground(themeInputColor(), dp(14)));
+    button.setPadding(dp(10), dp(10), dp(10), dp(10));
+    button.setScaleType(ImageView.ScaleType.CENTER);
+    button.setClickable(true);
+    button.setFocusable(true);
+    return button;
+  }
+
+  private void openCourseEditor(ScheduleEntry entry, BottomSheetDialog dialog) {
+    if (entry == null || viewModel == null) {
+      return;
+    }
+    Long timetableId = viewModel.getActiveTimetableId();
+    if (timetableId == null || timetableId <= 0) {
+      Toast.makeText(this, R.string.home_course_edit_unavailable, Toast.LENGTH_SHORT).show();
+      return;
+    }
+    Intent intent = new Intent(this, TimetableManagerActivity.class);
+    intent.putExtra(TimetableManagerActivity.EXTRA_PAGE, TimetableManagerActivity.PAGE_COURSE);
+    intent.putExtra(TimetableManagerActivity.EXTRA_TIMETABLE_ID, timetableId);
+    intent.putExtra(TimetableManagerActivity.EXTRA_COURSE_ID, entry.courseId);
+    dialog.dismiss();
+    startActivity(intent);
   }
 
   private View createCourseDetailsCard(ScheduleEntry entry) {
@@ -1181,6 +1316,7 @@ public class MainActivity extends AppCompatActivity {
         groups.add(current);
       }
       current.entries.add(layout.entry);
+      current.layouts.add(layout);
       current.topOffsetDp = Math.min(current.topOffsetDp, layout.topOffsetDp);
       current.bottomOffsetDp = Math.max(current.bottomOffsetDp, layout.bottomOffsetDp());
     }
@@ -1362,10 +1498,23 @@ public class MainActivity extends AppCompatActivity {
 
   private static final class EntryGroupLayout {
     final List<ScheduleEntry> entries = new ArrayList<>();
+    final List<EntryLayout> layouts = new ArrayList<>();
     int topOffsetDp = Integer.MAX_VALUE;
     int bottomOffsetDp;
     int heightDp;
     @Nullable View view;
+
+    EntryWeekGeometry.Geometry geometryForWeek(int weekNumber) {
+      List<EntryWeekGeometry.Span> spans = new ArrayList<>();
+      for (EntryLayout layout : layouts) {
+        spans.add(
+            new EntryWeekGeometry.Span(
+                layout.entry.weekNumber, layout.topOffsetDp, layout.heightDp));
+      }
+      EntryWeekGeometry.Geometry geometry = EntryWeekGeometry.forWeek(spans, weekNumber);
+      return new EntryWeekGeometry.Geometry(
+          geometry.topOffset, geometry.height + ENTRY_HEIGHT_INSET_DP);
+    }
 
     ScheduleEntry representative(int currentWeek) {
       for (ScheduleEntry entry : entries) {

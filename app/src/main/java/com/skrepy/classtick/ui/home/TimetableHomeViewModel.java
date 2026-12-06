@@ -100,6 +100,11 @@ public final class TimetableHomeViewModel extends ViewModel {
     return showAllCourses;
   }
 
+  @Nullable
+  public Long getActiveTimetableId() {
+    return activeTimetableId;
+  }
+
   public void setShowAllCourses(boolean showAll) {
     if (cleared || (showAllCoursesLoaded && showAllCourses == showAll)) {
       return;

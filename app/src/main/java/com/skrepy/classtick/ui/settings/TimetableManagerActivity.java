@@ -6,9 +6,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -25,6 +28,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.TimePicker;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.ColorUtils;
@@ -58,12 +62,12 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   public static final String EXTRA_PAGE = "timetable_manager_page";
   public static final String EXTRA_CREATE = "create_timetable";
   public static final String EXTRA_RETURN_TO_HOME = "return_to_home";
-  static final String EXTRA_TIMETABLE_ID = "managed_timetable_id";
-  static final String EXTRA_COURSE_ID = "managed_course_id";
+  public static final String EXTRA_TIMETABLE_ID = "managed_timetable_id";
+  public static final String EXTRA_COURSE_ID = "managed_course_id";
   public static final String PAGE_LIST = "list";
   private static final String PAGE_SETTINGS = "settings";
   private static final String PAGE_COURSES = "courses";
-  private static final String PAGE_COURSE = "course";
+  public static final String PAGE_COURSE = "course";
   private static final String PAGE_MEETINGS = "meetings";
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private TimetableManagementRepository repository;
@@ -71,7 +75,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private SchedulePreferencesStore preferences;
   private FrameLayout rootContainer;
   private LinearLayout rootView;
+  private ScrollView editorScroll;
   private LinearLayout content;
+  private int[] contentBasePadding = new int[4];
+  private int editorImeBottomInset;
+  private final EditorDirtyState dirtyState = new EditorDirtyState();
+  private boolean bindingPageValues;
+  private boolean savingChanges;
   private TextView title;
   private TextView action;
   private TextView errorText;
@@ -146,10 +156,24 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         rootContainer,
         (view, insets) -> {
           Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+          Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+          editorImeBottomInset = ime.bottom;
           view.setPadding(base[0], base[1] + bars.top, base[2], base[3] + bars.bottom);
+          updateEditorScrollBottomPadding();
+          if (ime.bottom > 0 && view.findFocus() != null) {
+            scheduleFocusedInputVisibility(view.findFocus());
+          }
           return insets;
         });
     ViewCompat.requestApplyInsets(rootContainer);
+    rootContainer
+        .getViewTreeObserver()
+        .addOnGlobalFocusChangeListener(
+            (oldFocus, newFocus) -> {
+              if (newFocus instanceof EditText) {
+                scheduleFocusedInputVisibility(newFocus);
+              }
+            });
     LinearLayout toolbar = new LinearLayout(this);
     toolbar.setGravity(Gravity.CENTER_VERTICAL);
     toolbar.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -160,7 +184,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     toolbarBack.setBackgroundResource(R.drawable.bg_settings_back);
     toolbarBack.setPadding(dp(12), dp(12), dp(12), dp(12));
     toolbar.addView(toolbarBack, new LinearLayout.LayoutParams(dp(56), -1));
-    toolbarBack.setOnClickListener(v -> finish());
+    getOnBackPressedDispatcher()
+        .addCallback(
+            this,
+            new OnBackPressedCallback(true) {
+              @Override
+              public void handleOnBackPressed() {
+                handleBackNavigation();
+              }
+            });
+    toolbarBack.setOnClickListener(v -> handleBackNavigation());
     title = text("", 22, R.color.settings_text);
     title.setTypeface(null, android.graphics.Typeface.BOLD);
     LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
@@ -173,13 +206,18 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     action.setTypeface(null, android.graphics.Typeface.BOLD);
     action.setBackgroundResource(R.drawable.bg_settings_card);
     toolbar.addView(action, new LinearLayout.LayoutParams(-2, dp(40)));
-    ScrollView scroll = new ScrollView(this);
-    scroll.setFillViewport(true);
-    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    editorScroll = new ScrollView(this);
+    editorScroll.setFillViewport(true);
+    root.addView(editorScroll, new LinearLayout.LayoutParams(-1, 0, 1));
     content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     content.setPadding(dp(16), dp(12), dp(16), dp(104));
-    scroll.addView(content);
+    contentBasePadding[0] = content.getPaddingLeft();
+    contentBasePadding[1] = content.getPaddingTop();
+    contentBasePadding[2] = content.getPaddingRight();
+    contentBasePadding[3] = content.getPaddingBottom();
+    editorScroll.addView(content);
+    ViewCompat.requestApplyInsets(rootContainer);
     courseFab = new ImageButton(this);
     courseFab.setImageResource(R.drawable.ic_add);
     courseFab.setContentDescription(getString(R.string.settings_course_add_title));
@@ -257,6 +295,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private void loadPage() {
     pageGeneration++;
+    dirtyState.discard();
+    bindingPageValues = true;
     content.removeAllViews();
     managementHeader = null;
     managementSelectAll = null;
@@ -272,6 +312,71 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     else if (PAGE_COURSES.equals(page)) loadCourses();
     else if (PAGE_MEETINGS.equals(page)) loadMeetings();
     else loadCourseEditor();
+  }
+
+  private void ensureFocusedInputVisible(View focused) {
+    if (editorScroll == null || focused == null || focused.getWindowVisibility() != View.VISIBLE) {
+      return;
+    }
+    if (rootContainer != null && rootContainer.findFocus() != focused) {
+      return;
+    }
+    int[] focusLocation = new int[2];
+    focused.getLocationOnScreen(focusLocation);
+    int focusTop = focusLocation[1];
+    int focusBottom = focusTop + focused.getHeight();
+    Rect scrollRect = new Rect();
+    editorScroll.getGlobalVisibleRect(scrollRect);
+    int visibleBottom = scrollRect.bottom;
+    if (editorImeBottomInset > 0) {
+      Rect windowRect = new Rect();
+      getWindow().getDecorView().getWindowVisibleDisplayFrame(windowRect);
+      if (windowRect.bottom > scrollRect.top) {
+        visibleBottom = Math.min(visibleBottom, windowRect.bottom);
+      }
+    }
+    int margin = dp(32);
+    if (focusBottom > visibleBottom - margin) {
+      editorScroll.smoothScrollBy(0, focusBottom - (visibleBottom - margin));
+    } else if (focusTop < scrollRect.top + margin) {
+      editorScroll.smoothScrollBy(0, focusTop - (scrollRect.top + margin));
+    }
+  }
+
+  private void updateEditorScrollBottomPadding() {
+    if (content == null) return;
+    int bottom = editorImeBottomInset > 0 ? editorImeBottomInset + dp(96) : contentBasePadding[3];
+    content.setPadding(
+        contentBasePadding[0],
+        contentBasePadding[1],
+        contentBasePadding[2],
+        Math.max(contentBasePadding[3], bottom));
+  }
+
+  private void scheduleFocusedInputVisibility(View focused) {
+    if (focused == null) return;
+    focused.post(() -> ensureFocusedInputVisible(focused));
+    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 120L);
+    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 280L);
+  }
+
+  private void handleBackNavigation() {
+    if (savingChanges) return;
+    if (!dirtyState.shouldConfirmBack()) {
+      finish();
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_timetable_discard_title)
+        .setMessage(R.string.settings_timetable_discard_message)
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(
+            R.string.settings_timetable_discard_action,
+            (dialog, which) -> {
+              dirtyState.discard();
+              finish();
+            })
+        .show();
   }
 
   @Override
@@ -610,6 +715,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courses.setContentDescription(getString(R.string.settings_course_management_title));
     courses.setOnClickListener(v -> open(PAGE_COURSES, timetableId, 0));
     addErrorSlot();
+    bindingPageValues = false;
   }
 
   private void choosePreset() {
@@ -623,6 +729,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             (dialog, which) -> {
               selectedPresetId = presets.get(which).id;
               presetChoice.setText(presets.get(which).name);
+              dirtyState.markDirty();
               dialog.dismiss();
             })
         .setNegativeButton(R.string.settings_timetable_cancel, null)
@@ -630,18 +737,32 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void saveTimetable() {
+    if (savingChanges) return;
     try {
       long preset = selectedPresetId == 0 ? timetable.presetId : selectedPresetId;
       String name = timetableName.getText().toString();
       String description = timetableDescription.getText().toString();
       String date = timetableStartDate.getText().toString();
+      savingChanges = true;
+      action.setEnabled(false);
+      action.setAlpha(0.55f);
       executor.execute(
           () -> {
             try {
               repository.updateTimetable(timetableId, name, description, date, preset);
-              runOnUiThread(this::finish);
+              runOnUiThread(
+                  () -> {
+                    dirtyState.markSaved();
+                    finish();
+                  });
             } catch (RuntimeException error) {
-              runOnUiThread(() -> showError(error));
+              runOnUiThread(
+                  () -> {
+                    savingChanges = false;
+                    action.setEnabled(true);
+                    action.setAlpha(1f);
+                    showError(error);
+                  });
             }
           });
     } catch (RuntimeException error) {
@@ -877,6 +998,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     meetings.setFocusable(true);
     meetings.setOnClickListener(v -> openMeetingsFromCourseEditor());
     addErrorSlot();
+    bindingPageValues = false;
   }
 
   private void openMeetingsFromCourseEditor() {
@@ -897,7 +1019,11 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     action.setOnClickListener(v -> saveMeetings());
     courseFab.setVisibility(View.VISIBLE);
     courseFab.setContentDescription(getString(R.string.settings_course_add_meeting));
-    courseFab.setOnClickListener(v -> addMeetingForm(null));
+    courseFab.setOnClickListener(
+        v -> {
+          addMeetingForm(null);
+          dirtyState.markDirty();
+        });
     int generation = pageGeneration;
     executor.execute(
         () -> {
@@ -919,6 +1045,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                       addMeetingForm(value);
                   }
                   addErrorSlot();
+                  bindingPageValues = false;
                 });
           } catch (RuntimeException error) {
             runOnUiThread(
@@ -1076,6 +1203,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           public void onItemSelected(
               android.widget.AdapterView<?> parent, View view, int position, long id) {
             applyMeetingModeVisibility(form, position);
+            if (!bindingPageValues) dirtyState.markDirty();
           }
 
           @Override
@@ -1093,6 +1221,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           meetingForms.remove(form);
           meetingContainer.removeView(box);
           renumberMeetingHeadings();
+          dirtyState.markDirty();
         });
     meetingForms.add(form);
   }
@@ -1107,9 +1236,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void saveCourse() {
+    if (savingChanges) return;
     try {
       CourseEntity course = buildCourseFromFields();
       final boolean wasNewCourse = courseId == 0;
+      savingChanges = true;
+      action.setEnabled(false);
+      action.setAlpha(0.55f);
       executor.execute(
           () -> {
             try {
@@ -1140,6 +1273,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
               long savedId = repository.saveCourse(course, meetings, weeks, timetable.totalWeeks);
               runOnUiThread(
                   () -> {
+                    dirtyState.markSaved();
                     if (wasNewCourse) {
                       courseId = savedId;
                       open(PAGE_MEETINGS, timetableId, savedId);
@@ -1148,7 +1282,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     }
                   });
             } catch (RuntimeException error) {
-              runOnUiThread(() -> showError(error));
+              runOnUiThread(
+                  () -> {
+                    savingChanges = false;
+                    action.setEnabled(true);
+                    action.setAlpha(1f);
+                    showError(error);
+                  });
             }
           });
     } catch (RuntimeException error) {
@@ -1192,6 +1332,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void saveMeetings() {
+    if (savingChanges) return;
     try {
       List<CourseMeetingEntity> meetings = new ArrayList<>();
       List<List<Integer>> weeks = new ArrayList<>();
@@ -1228,14 +1369,27 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         meetings.add(meeting);
         weeks.add(parsedWeeks);
       }
+      savingChanges = true;
+      action.setEnabled(false);
+      action.setAlpha(0.55f);
       executor.execute(
           () -> {
             try {
               ScheduleDao.CourseWithMeetings existing = repository.getCourse(courseId);
               repository.saveCourse(existing.course, meetings, weeks, timetable.totalWeeks);
-              runOnUiThread(this::finish);
+              runOnUiThread(
+                  () -> {
+                    dirtyState.markSaved();
+                    finish();
+                  });
             } catch (RuntimeException error) {
-              runOnUiThread(() -> showError(error));
+              runOnUiThread(
+                  () -> {
+                    savingChanges = false;
+                    action.setEnabled(true);
+                    action.setAlpha(1f);
+                    showError(error);
+                  });
             }
           });
     } catch (RuntimeException error) {
@@ -1404,6 +1558,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     row.addView(caption, captionParams);
     EditText edit = input(value);
     if (labelParts.length == 2 && value.trim().isEmpty()) edit.setHint(labelParts[1]);
+    watchDirty(edit);
     edit.setMinHeight(dp(48));
     edit.setPadding(dp(10), 0, dp(10), 0);
     row.addView(edit, new LinearLayout.LayoutParams(0, dp(52), 1.55f));
@@ -1453,20 +1608,36 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     ColorPickerView picker = new ColorPickerView(this, selectedColor);
     LinearLayout wrapper = new LinearLayout(this);
     wrapper.setOrientation(LinearLayout.VERTICAL);
-    wrapper.setPadding(dp(20), dp(8), dp(20), 0);
+    wrapper.setPadding(dp(12), dp(12), dp(12), dp(8));
+    wrapper.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(20)));
     wrapper.addView(picker, new LinearLayout.LayoutParams(-1, dp(230)));
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.settings_course_color)
-        .setView(wrapper)
-        .setNegativeButton(R.string.settings_timetable_cancel, null)
-        .setPositiveButton(
-            R.string.settings_timetable_confirm,
-            (dialog, which) -> {
-              selectedColor = picker.getColorHex();
-              if (courseColorSwatch != null)
-                courseColorSwatch.setBackground(colorDrawable(selectedColor));
-            })
-        .show();
+    View preview = new View(this);
+    preview.setBackground(colorDrawable(picker.getColorHex()));
+    LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(36));
+    previewParams.topMargin = dp(10);
+    wrapper.addView(preview, previewParams);
+    TextView hex = text(picker.getColorHex(), 14, R.color.settings_muted);
+    hex.setGravity(Gravity.CENTER);
+    wrapper.addView(hex, new LinearLayout.LayoutParams(-1, dp(28)));
+    picker.setOnColorChanged(
+        color -> {
+          preview.setBackground(colorDrawable(color));
+          hex.setText(color);
+        });
+    showStyledDialog(
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_course_color)
+            .setView(wrapper)
+            .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .setPositiveButton(
+                R.string.settings_timetable_confirm,
+                (dialog, which) -> {
+                  selectedColor = picker.getColorHex();
+                  if (courseColorSwatch != null)
+                    courseColorSwatch.setBackground(colorDrawable(selectedColor));
+                  dirtyState.markDirty();
+                })
+            .create());
   }
 
   private Spinner addInlineSpinner(
@@ -1488,7 +1659,20 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.item_settings_spinner, values);
     adapter.setDropDownViewResource(R.layout.item_settings_spinner_dropdown);
     spinner.setAdapter(adapter);
+    spinner.setPopupBackgroundDrawable(getDrawable(R.drawable.bg_settings_spinner_popup));
+    spinner.setDropDownVerticalOffset(dp(4));
     spinner.setSelection(Math.min(Math.max(selection, 0), values.size() - 1));
+    spinner.setOnItemSelectedListener(
+        new android.widget.AdapterView.OnItemSelectedListener() {
+          @Override
+          public void onItemSelected(
+              android.widget.AdapterView<?> parent, View view, int position, long id) {
+            if (!bindingPageValues) dirtyState.markDirty();
+          }
+
+          @Override
+          public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
     spinner.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(16)));
     row.addView(spinner, new LinearLayout.LayoutParams(0, dp(52), 1.55f));
     parent.addView(row, spaced(2));
@@ -1526,17 +1710,20 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           picker.setIs24HourView(true);
           picker.setHour(Integer.parseInt(split[0]));
           picker.setMinute(Integer.parseInt(split[1]));
-          new AlertDialog.Builder(this)
-              .setTitle(R.string.settings_timetable_select_time)
-              .setView(pickerContent)
-              .setNegativeButton(R.string.settings_timetable_cancel, null)
-              .setPositiveButton(
-                  R.string.settings_timetable_confirm,
-                  (dialog, which) ->
-                      chip.setText(
-                          String.format(
-                              Locale.ROOT, "%02d:%02d", picker.getHour(), picker.getMinute())))
-              .show();
+          showStyledDialog(
+              new AlertDialog.Builder(this)
+                  .setTitle(R.string.settings_timetable_select_time)
+                  .setView(pickerContent)
+                  .setNegativeButton(R.string.settings_timetable_cancel, null)
+                  .setPositiveButton(
+                      R.string.settings_timetable_confirm,
+                      (dialog, which) -> {
+                        chip.setText(
+                            String.format(
+                                Locale.ROOT, "%02d:%02d", picker.getHour(), picker.getMinute()));
+                        dirtyState.markDirty();
+                      })
+                  .create());
         });
     return chip;
   }
@@ -1548,7 +1735,20 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.item_settings_spinner, values);
     adapter.setDropDownViewResource(R.layout.item_settings_spinner_dropdown);
     spinner.setAdapter(adapter);
+    spinner.setPopupBackgroundDrawable(getDrawable(R.drawable.bg_settings_spinner_popup));
+    spinner.setDropDownVerticalOffset(dp(4));
     spinner.setSelection(Math.min(Math.max(selection, 0), values.size() - 1));
+    spinner.setOnItemSelectedListener(
+        new android.widget.AdapterView.OnItemSelectedListener() {
+          @Override
+          public void onItemSelected(
+              android.widget.AdapterView<?> parent, View view, int position, long id) {
+            if (!bindingPageValues) dirtyState.markDirty();
+          }
+
+          @Override
+          public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
     spinner.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(16)));
     parent.addView(spinner, spaced(3));
     return spinner;
@@ -1570,17 +1770,20 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           picker.setIs24HourView(true);
           picker.setHour(Integer.parseInt(split[0]));
           picker.setMinute(Integer.parseInt(split[1]));
-          new AlertDialog.Builder(this)
-              .setTitle(R.string.settings_timetable_select_time)
-              .setView(pickerContent)
-              .setNegativeButton(R.string.settings_timetable_cancel, null)
-              .setPositiveButton(
-                  R.string.settings_timetable_confirm,
-                  (dialog, which) ->
-                      chip.setText(
-                          String.format(
-                              Locale.ROOT, "%02d:%02d", picker.getHour(), picker.getMinute())))
-              .show();
+          showStyledDialog(
+              new AlertDialog.Builder(this)
+                  .setTitle(R.string.settings_timetable_select_time)
+                  .setView(pickerContent)
+                  .setNegativeButton(R.string.settings_timetable_cancel, null)
+                  .setPositiveButton(
+                      R.string.settings_timetable_confirm,
+                      (dialog, which) -> {
+                        chip.setText(
+                            String.format(
+                                Locale.ROOT, "%02d:%02d", picker.getHour(), picker.getMinute()));
+                        dirtyState.markDirty();
+                      })
+                  .create());
         });
     return chip;
   }
@@ -1661,7 +1864,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     }
     LinearLayout wrapper = new LinearLayout(this);
     wrapper.setOrientation(LinearLayout.VERTICAL);
-    wrapper.setPadding(dp(16), dp(4), dp(16), 0);
+    wrapper.setPadding(dp(12), dp(8), dp(12), dp(4));
+    wrapper.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(20)));
     RadioGroup presets = new RadioGroup(this);
     presets.setOrientation(LinearLayout.HORIZONTAL);
     RadioButton odd = weekPresetButton(R.string.settings_course_weeks_odd);
@@ -1677,20 +1881,25 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     CheckBox[] boxes = new CheckBox[totalWeeks];
     boolean[] applyingPreset = {false};
     for (int week = 1; week <= totalWeeks; week++) {
+      final int currentWeek = week;
       CheckBox box = new CheckBox(this);
-      box.setText(String.valueOf(week));
+      box.setText(String.valueOf(currentWeek));
       box.setTextSize(14);
       box.setTextColor(getColor(R.color.settings_text));
       box.setButtonTintList(android.content.res.ColorStateList.valueOf(themeAccent()));
       box.setBackgroundColor(Color.TRANSPARENT);
       box.setPadding(dp(4), 0, dp(4), 0);
       box.setGravity(Gravity.CENTER);
-      box.setContentDescription(String.valueOf(week));
-      box.setChecked(selected.contains(week));
-      final int selectedWeek = week;
+      box.setContentDescription(String.valueOf(currentWeek));
+      box.setChecked(selected.contains(currentWeek));
       box.setOnCheckedChangeListener(
           (button, checked) -> {
-            if (!applyingPreset[0]) presets.clearCheck();
+            if (applyingPreset[0]) return;
+            if (checked) selected.add(currentWeek);
+            else selected.remove(currentWeek);
+            applyingPreset[0] = true;
+            presets.clearCheck();
+            applyingPreset[0] = false;
           });
       boxes[week - 1] = box;
       grid.addView(box, new GridLayout.LayoutParams());
@@ -1700,11 +1909,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         (group, checkedId) -> {
           if (checkedId == -1) return;
           applyingPreset[0] = true;
+          selected.clear();
           for (int i = 0; i < boxes.length; i++) {
             boolean checked =
                 checkedId == odd.getId()
                     ? (i % 2 == 0)
                     : checkedId == even.getId() ? (i % 2 == 1) : true;
+            if (checked) selected.add(i + 1);
             boxes[i].setChecked(checked);
           }
           applyingPreset[0] = false;
@@ -1720,14 +1931,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             .setPositiveButton(
                 R.string.settings_timetable_confirm,
                 (ignored, which) -> {
-                  Set<Integer> picked = new HashSet<>();
-                  for (int i = 0; i < boxes.length; i++) {
-                    if (boxes[i].isChecked()) picked.add(i + 1);
-                  }
-                  target.setText(formatWeeks(picked));
+                  target.setText(formatWeeks(selected));
                 })
             .create();
-    dialog.show();
+    showStyledDialog(dialog);
   }
 
   private RadioButton weekPresetButton(int label) {
@@ -1821,6 +2028,22 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private void addLabel(int res) {
     TextView label = text(getString(res), 14, R.color.settings_muted);
     content.addView(label, spaced(10));
+  }
+
+  private void watchDirty(EditText edit) {
+    edit.addTextChangedListener(
+        new TextWatcher() {
+          @Override
+          public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+
+          @Override
+          public void onTextChanged(CharSequence value, int start, int before, int count) {
+            if (!bindingPageValues) dirtyState.markDirty();
+          }
+
+          @Override
+          public void afterTextChanged(Editable value) {}
+        });
   }
 
   private EditText input(String hint) {
@@ -1968,6 +2191,39 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     return background;
   }
 
+  private AlertDialog showStyledDialog(AlertDialog dialog) {
+    dialog.show();
+    styleDialog(dialog);
+    return dialog;
+  }
+
+  private void styleDialog(AlertDialog dialog) {
+    android.view.Window window = dialog.getWindow();
+    if (window != null) {
+      window.setBackgroundDrawable(
+          createRoundedColorBackground(
+              ColorUtils.blendARGB(getColor(R.color.settings_card), themeAccent(), 0.06f), dp(28)));
+      window.setDimAmount(0.28f);
+    }
+    int titleId = dialog.getContext().getResources().getIdentifier("alertTitle", "id", "android");
+    TextView titleView = titleId == 0 ? null : dialog.findViewById(titleId);
+    if (titleView != null) {
+      titleView.setTextColor(getColor(R.color.settings_text));
+      titleView.setTextSize(20);
+    }
+    for (int which :
+        new int[] {
+          AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL
+        }) {
+      TextView button = dialog.getButton(which);
+      if (button != null) {
+        button.setAllCaps(false);
+        button.setTextColor(themeAccent());
+        button.setMinHeight(dp(48));
+      }
+    }
+  }
+
   private void addErrorSlot() {
     errorText = text("", 14, R.color.settings_muted);
     content.addView(errorText, spaced(8));
@@ -1975,6 +2231,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private void showError(RuntimeException error) {
     if (errorText == null) addErrorSlot();
+    bindingPageValues = false;
     String message = error.getMessage() == null ? "" : error.getMessage();
     if (message.equals(getString(R.string.settings_course_at_least_one_meeting))
         || message.equals(getString(R.string.settings_course_weeks_invalid))) {
@@ -2006,10 +2263,15 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     super.onDestroy();
   }
 
+  private interface ColorChangedListener {
+    void onChanged(String color);
+  }
+
   private static final class ColorPickerView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float[] hsv = new float[] {210f, 0.75f, 1f};
     private float hueHeight;
+    private ColorChangedListener listener;
 
     ColorPickerView(android.content.Context context, String initial) {
       super(context);
@@ -2082,7 +2344,12 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         hsv[0] = clamp(event.getX() / Math.max(1f, getWidth())) * 360f;
       }
       invalidate();
+      if (listener != null) listener.onChanged(getColorHex());
       return true;
+    }
+
+    void setOnColorChanged(ColorChangedListener listener) {
+      this.listener = listener;
     }
 
     String getColorHex() {

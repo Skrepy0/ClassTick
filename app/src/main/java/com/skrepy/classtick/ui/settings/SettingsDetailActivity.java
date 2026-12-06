@@ -7,10 +7,13 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -22,9 +25,11 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.TimePicker;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.SwitchCompat;
@@ -84,7 +89,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private LinearLayout content;
   private View detailRoot;
+  private ScrollView detailScroll;
+  private View detailScrollContent;
+  private int detailScrollContentBaseBottom;
+  private int detailImeBottomInset;
   private TextView title;
+  private final EditorDirtyState dirtyState = new EditorDirtyState();
+  private boolean bindingPageValues;
+  private boolean savingChanges;
+
   private TextView action;
   private ImageButton addFab;
   private ImageButton deleteFab;
@@ -144,15 +157,35 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     int initialTop = root.getPaddingTop();
     int initialRight = root.getPaddingRight();
     int initialBottom = root.getPaddingBottom();
+    detailScroll = findViewById(R.id.settings_detail_scroll);
+    detailScroll.setFillViewport(true);
+    detailScroll.setSmoothScrollingEnabled(true);
+    detailScrollContent = detailScroll.getChildAt(0);
+    if (detailScrollContent != null) {
+      detailScrollContentBaseBottom = detailScrollContent.getPaddingBottom();
+    }
     ViewCompat.setOnApplyWindowInsetsListener(
         root,
         (view, insets) -> {
           Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+          Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+          detailImeBottomInset = ime.bottom;
           view.setPadding(
               initialLeft, initialTop + bars.top, initialRight, initialBottom + bars.bottom);
+          updateDetailScrollBottomPadding();
+          if (ime.bottom > 0 && view.findFocus() != null) {
+            scheduleFocusedInputVisibility(view.findFocus());
+          }
           return insets;
         });
     ViewCompat.requestApplyInsets(root);
+    root.getViewTreeObserver()
+        .addOnGlobalFocusChangeListener(
+            (oldFocus, newFocus) -> {
+              if (newFocus instanceof EditText) {
+                scheduleFocusedInputVisibility(newFocus);
+              }
+            });
     title = findViewById(R.id.settings_detail_title);
     action = findViewById(R.id.settings_detail_action);
     addFab = findViewById(R.id.settings_timetable_add_fab);
@@ -166,7 +199,16 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     scheduleDao = ScheduleDatabase.getInstance(this).scheduleDao();
     presetRepository = new TimetablePresetRepository(scheduleDao);
     jsonImportRepository = new TimetableJsonImportRepository(scheduleDao);
-    findViewById(R.id.settings_detail_back).setOnClickListener(view -> finish());
+    getOnBackPressedDispatcher()
+        .addCallback(
+            this,
+            new OnBackPressedCallback(true) {
+              @Override
+              public void handleOnBackPressed() {
+                handleBackNavigation();
+              }
+            });
+    findViewById(R.id.settings_detail_back).setOnClickListener(view -> handleBackNavigation());
     String section = getIntent().getStringExtra(SettingsActivity.EXTRA_SECTION);
     if (SettingsActivity.SECTION_TIMETABLE.equals(section)) {
       presetId = getIntent().getLongExtra(EXTRA_PRESET_ID, 0L);
@@ -180,6 +222,72 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     } else {
       renderSection(section == null ? SettingsActivity.SECTION_ABOUT : section);
     }
+  }
+
+  private void ensureFocusedInputVisible(View focused) {
+    if (detailScroll == null || focused == null || focused.getWindowVisibility() != View.VISIBLE) {
+      return;
+    }
+    if (detailRoot != null && detailRoot.findFocus() != focused) {
+      return;
+    }
+    int[] focusLocation = new int[2];
+    focused.getLocationOnScreen(focusLocation);
+    int focusTop = focusLocation[1];
+    int focusBottom = focusTop + focused.getHeight();
+    Rect scrollRect = new Rect();
+    detailScroll.getGlobalVisibleRect(scrollRect);
+    int visibleBottom = scrollRect.bottom;
+    if (detailImeBottomInset > 0) {
+      Rect windowRect = new Rect();
+      getWindow().getDecorView().getWindowVisibleDisplayFrame(windowRect);
+      if (windowRect.bottom > scrollRect.top) {
+        visibleBottom = Math.min(visibleBottom, windowRect.bottom);
+      }
+    }
+    int margin = dp(32);
+    if (focusBottom > visibleBottom - margin) {
+      detailScroll.smoothScrollBy(0, focusBottom - (visibleBottom - margin));
+    } else if (focusTop < scrollRect.top + margin) {
+      detailScroll.smoothScrollBy(0, focusTop - (scrollRect.top + margin));
+    }
+  }
+
+  private void updateDetailScrollBottomPadding() {
+    if (detailScrollContent == null) return;
+    int bottom =
+        detailImeBottomInset > 0 ? detailImeBottomInset + dp(96) : detailScrollContentBaseBottom;
+    detailScrollContent.setPadding(
+        detailScrollContent.getPaddingLeft(),
+        detailScrollContent.getPaddingTop(),
+        detailScrollContent.getPaddingRight(),
+        Math.max(detailScrollContentBaseBottom, bottom));
+  }
+
+  private void scheduleFocusedInputVisibility(View focused) {
+    if (focused == null) return;
+    focused.post(() -> ensureFocusedInputVisible(focused));
+    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 120L);
+    focused.postDelayed(() -> ensureFocusedInputVisible(focused), 280L);
+  }
+
+  private void handleBackNavigation() {
+    if (savingChanges) return;
+    if (!dirtyState.shouldConfirmBack()) {
+      finish();
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_timetable_discard_title)
+        .setMessage(R.string.settings_timetable_discard_message)
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(
+            R.string.settings_timetable_discard_action,
+            (dialog, which) -> {
+              dirtyState.discard();
+              finish();
+            })
+        .show();
   }
 
   @Override
@@ -705,6 +813,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     final AlertDialog[] dialogHolder = new AlertDialog[1];
     LinearLayout container = new LinearLayout(this);
     container.setOrientation(LinearLayout.VERTICAL);
+    container.setPadding(dp(8), dp(8), dp(8), dp(8));
+    container.setBackground(createRoundedColorBackground(themeInputColor(), dp(20)));
     LinearLayout palette = new LinearLayout(this);
     palette.setGravity(Gravity.CENTER_VERTICAL);
     palette.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -755,7 +865,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             .setView(container)
             .setNegativeButton(android.R.string.cancel, null)
             .create();
-    dialogHolder[0].show();
+    showStyledDialog(dialogHolder[0]);
   }
 
   private void showCustomColorPicker() {
@@ -763,7 +873,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     Color.colorToHSV(parseInterfaceColor(), hsv);
     LinearLayout container = new LinearLayout(this);
     container.setOrientation(LinearLayout.VERTICAL);
-    container.setPadding(dp(16), dp(8), dp(16), 0);
+    container.setPadding(dp(12), dp(12), dp(12), dp(8));
+    container.setBackground(createRoundedColorBackground(themeInputColor(), dp(20)));
 
     TextView hint = settingSummary(R.string.settings_interface_custom_color_summary);
     container.addView(hint, new LinearLayout.LayoutParams(-1, -2));
@@ -796,7 +907,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                         String.format(
                             java.util.Locale.ROOT, "#%06X", 0xFFFFFF & Color.HSVToColor(hsv))))
             .create();
-    dialog.show();
+    showStyledDialog(dialog);
     saturationValue.setOnColorChanged(
         color -> updatePickerPreview(hsv, saturationValue, hue, preview, hex));
     hue.setOnColorChanged(color -> updatePickerPreview(hsv, saturationValue, hue, preview, hex));
@@ -1282,6 +1393,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void loadBasePage(long id) {
+    dirtyState.discard();
+    bindingPageValues = true;
     title.setText(R.string.settings_timetable_base_title);
     action.setVisibility(View.VISIBLE);
     action.setText(R.string.settings_timetable_save);
@@ -1316,6 +1429,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             ? getString(R.string.settings_timetable_builtin_name)
             : snapshot.preset.name);
     nameInput.setEnabled(!editingBuiltIn);
+    watchDirty(nameInput);
     nameInput.setInputType(
         android.text.InputType.TYPE_CLASS_TEXT
             | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -1331,6 +1445,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     weeksInput = weeksRow.findViewById(R.id.timetable_setting_input);
     weeksInput.setText(String.valueOf(snapshot.preset.totalWeeks));
     weeksInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    watchDirty(weeksInput);
     content.addView(weeksRow, fullParams(10));
 
     View periodsRow =
@@ -1342,9 +1457,12 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     content.addView(periodsRow, fullParams(10));
     errorText = errorTextView();
     content.addView(errorText, fullParams(8));
+    bindingPageValues = false;
   }
 
   private void loadPeriodsPage(long id) {
+    dirtyState.discard();
+    bindingPageValues = true;
     title.setText(R.string.settings_timetable_period_page_title);
     action.setVisibility(View.VISIBLE);
     action.setText(R.string.settings_timetable_save);
@@ -1380,6 +1498,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       addPeriodRow(period.number, period.number, period.startTime, period.endTime);
     }
     addPeriodActions();
+    bindingPageValues = false;
   }
 
   private TextView errorTextView() {
@@ -1415,7 +1534,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void configureTimeInput(EditText input) {
-    input.setFocusable(true);
+    watchDirty(input);
+    input.setFocusable(false);
+    input.setFocusableInTouchMode(false);
     input.setClickable(true);
     input.setCursorVisible(false);
     input.setInputType(android.text.InputType.TYPE_NULL);
@@ -1429,14 +1550,16 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     picker.setIs24HourView(true);
     picker.setHour(time[0]);
     picker.setMinute(time[1]);
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.settings_timetable_select_time)
-        .setView(pickerView)
-        .setNegativeButton(R.string.settings_timetable_cancel, null)
-        .setPositiveButton(
-            R.string.settings_timetable_confirm,
-            (dialog, which) -> target.setText(clock(picker.getHour() * 60 + picker.getMinute())))
-        .show();
+    showStyledDialog(
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_timetable_select_time)
+            .setView(pickerView)
+            .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .setPositiveButton(
+                R.string.settings_timetable_confirm,
+                (dialog, which) ->
+                    target.setText(clock(picker.getHour() * 60 + picker.getMinute())))
+            .create());
   }
 
   private static int[] parseClock(String value) {
@@ -1458,6 +1581,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             R.string.settings_timetable_delete_action,
             (dialog, which) -> {
               periodRows.remove(period);
+              dirtyState.markDirty();
               periodContainer.removeView(period.row);
               for (int index = 0; index < periodRows.size(); index++) {
                 PeriodRow row = periodRows.get(index);
@@ -1488,6 +1612,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             return;
           }
           addPeriodRow(n, 0, range[0], range[1]);
+          dirtyState.markDirty();
         });
     content.addView(add, fullParams(8));
     errorText = errorTextView();
@@ -1495,16 +1620,30 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void saveBasePage() {
+    if (savingChanges) return;
     try {
       int weeks = Integer.parseInt(weeksInput.getText().toString().trim());
       String name = editingBuiltIn ? "默认" : nameInput.getText().toString();
+      savingChanges = true;
+      action.setEnabled(false);
+      action.setAlpha(0.55f);
       executor.execute(
           () -> {
             try {
               presetRepository.updatePresetDetails(presetId, name, weeks);
-              runOnUiThread(this::finish);
+              runOnUiThread(
+                  () -> {
+                    dirtyState.markSaved();
+                    finish();
+                  });
             } catch (RuntimeException error) {
-              runOnUiThread(() -> showError(error.getMessage()));
+              runOnUiThread(
+                  () -> {
+                    savingChanges = false;
+                    action.setEnabled(true);
+                    action.setAlpha(1f);
+                    showError(error.getMessage());
+                  });
             }
           });
     } catch (NumberFormatException error) {
@@ -1513,6 +1652,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void savePeriodsPage() {
+    if (savingChanges) return;
     List<TimetablePresetRepository.PeriodDraft> drafts = new ArrayList<>();
     for (PeriodRow row : periodRows)
       drafts.add(
@@ -1521,6 +1661,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
               row.originalNumber,
               row.start.getText().toString().trim(),
               row.end.getText().toString().trim()));
+    savingChanges = true;
+    action.setEnabled(false);
+    action.setAlpha(0.55f);
     executor.execute(
         () -> {
           try {
@@ -1528,9 +1671,19 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                 presetRepository.loadPreset(presetId);
             presetRepository.updatePreset(
                 presetId, snapshot.preset.name, snapshot.preset.totalWeeks, drafts);
-            runOnUiThread(this::finish);
+            runOnUiThread(
+                () -> {
+                  dirtyState.markSaved();
+                  finish();
+                });
           } catch (RuntimeException error) {
-            runOnUiThread(() -> showError(error.getMessage()));
+            runOnUiThread(
+                () -> {
+                  savingChanges = false;
+                  action.setEnabled(true);
+                  action.setAlpha(1f);
+                  showError(error.getMessage());
+                });
           }
         });
   }
@@ -1712,8 +1865,55 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     return params;
   }
 
+  private void watchDirty(EditText input) {
+    input.addTextChangedListener(
+        new TextWatcher() {
+          @Override
+          public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+          @Override
+          public void onTextChanged(CharSequence s, int start, int before, int count) {
+            if (!bindingPageValues) dirtyState.markDirty();
+          }
+
+          @Override
+          public void afterTextChanged(Editable s) {}
+        });
+  }
+
   private int dp(int value) {
     return Math.round(value * getResources().getDisplayMetrics().density);
+  }
+
+  private AlertDialog showStyledDialog(AlertDialog dialog) {
+    dialog.show();
+    styleDialog(dialog);
+    return dialog;
+  }
+
+  private void styleDialog(AlertDialog dialog) {
+    android.view.Window window = dialog.getWindow();
+    if (window != null) {
+      window.setBackgroundDrawable(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+      window.setDimAmount(0.28f);
+    }
+    int titleId = dialog.getContext().getResources().getIdentifier("alertTitle", "id", "android");
+    TextView titleView = titleId == 0 ? null : dialog.findViewById(titleId);
+    if (titleView != null) {
+      titleView.setTextColor(themeTextColor());
+      titleView.setTextSize(20);
+    }
+    for (int which :
+        new int[] {
+          AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL
+        }) {
+      TextView button = dialog.getButton(which);
+      if (button != null) {
+        button.setAllCaps(false);
+        button.setTextColor(themeAccentColor());
+        button.setMinHeight(dp(48));
+      }
+    }
   }
 
   private GradientDrawable createRoundedColorBackground(int color, int radiusDp) {

@@ -4,7 +4,7 @@
     android:layout_height="48dp"
     android:background="@android:color/transparent"
     android:ellipsize="end"
-    android:gravity="center"
+    android:gravity="center_vertical|start"
     android:maxLines="1"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"

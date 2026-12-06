@@ -30,6 +30,8 @@
     <string name="home_course_copy_name">复制课程名称</string>
     <string name="home_course_info_copied">课程信息已复制</string>
     <string name="home_course_name_copied">课程名称已复制</string>
+    <string name="home_course_details_edit">编辑课程</string>
+    <string name="home_course_edit_unavailable">暂时无法打开课程编辑</string>
     <string name="home_course_details_close">关闭</string>
     <string name="menu_create_timetable">创建课表</string>
     <string name="menu_settings">设置</string>

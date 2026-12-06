@@ -24,8 +24,12 @@
             </intent-filter>
         </activity>
         <activity android:name=".ui.settings.SettingsActivity" />
-        <activity android:name=".ui.settings.SettingsDetailActivity" />
-        <activity android:name=".ui.settings.TimetableManagerActivity" />
+        <activity
+            android:name=".ui.settings.SettingsDetailActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.settings.TimetableManagerActivity"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

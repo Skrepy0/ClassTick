@@ -7,22 +7,16 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageButton;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.PopupWindow;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
@@ -33,15 +27,12 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.widget.NestedScrollView;
 import androidx.lifecycle.ViewModelProvider;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.google.android.material.card.MaterialCardView;
 import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
+import com.skrepy.classtick.ui.home.CourseDetailSheetController;
 import com.skrepy.classtick.ui.home.TimetableHomeRenderer;
 import com.skrepy.classtick.ui.home.TimetableHomeUiState;
 import com.skrepy.classtick.ui.home.TimetableHomeViewModel;
@@ -74,6 +65,7 @@ public class MainActivity extends AppCompatActivity {
   private SchedulePreferencesStore preferencesStore;
   private TimetableHomeViewModel viewModel;
   private TimetableHomeRenderer homeRenderer;
+  private CourseDetailSheetController courseDetailSheetController;
   private boolean showAllCourses;
   private boolean showPeriodTimes = true;
   private boolean showDayNumbers;
@@ -118,6 +110,7 @@ public class MainActivity extends AppCompatActivity {
     createTimetableButton = findViewById(R.id.home_create_timetable);
     daysContainer = findViewById(R.id.home_days_container);
     homeRenderer = new TimetableHomeRenderer(this);
+    courseDetailSheetController = new CourseDetailSheetController();
     emptyState = findViewById(R.id.home_empty_state);
     emptyStateMessage = findViewById(R.id.home_empty_message);
     errorState = findViewById(R.id.home_error_state);
@@ -363,6 +356,9 @@ public class MainActivity extends AppCompatActivity {
 
   @Override
   protected void onDestroy() {
+    if (courseDetailSheetController != null) {
+      courseDetailSheetController.clear();
+    }
     if (preferencesStore != null) {
       preferencesStore.close();
     }
@@ -707,151 +703,40 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void showCourseDetails(List<ScheduleEntry> entries) {
-    if (entries == null || entries.isEmpty()) {
-      return;
-    }
-    BottomSheetDialog dialog = new BottomSheetDialog(this);
-    LinearLayout sheet = new LinearLayout(this);
-    sheet.setOrientation(LinearLayout.VERTICAL);
-    sheet.setPadding(dp(20), dp(12), dp(20), dp(20));
-    GradientDrawable sheetBackground = new GradientDrawable();
-    sheetBackground.setColor(themeSurfaceColor());
-    sheetBackground.setCornerRadii(new float[] {dp(28), dp(28), dp(28), dp(28), 0, 0, 0, 0});
-    sheet.setBackground(sheetBackground);
-
-    View handle = new View(this);
-    handle.setBackground(
-        createRoundedColorBackground(ColorUtils.setAlphaComponent(themeAccentColor(), 72), dp(6)));
-    LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(64), dp(6));
-    handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-    handleParams.bottomMargin = dp(16);
-    sheet.addView(handle, handleParams);
-
-    int selectedIndex = 0;
-    for (int index = 0; index < entries.size(); index++) {
-      if (entries.get(index).weekNumber == renderedWeekNumber) {
-        selectedIndex = index;
-        break;
-      }
-    }
-
-    LinearLayout titleBar = new LinearLayout(this);
-    titleBar.setGravity(Gravity.CENTER_VERTICAL);
-    titleBar.setPadding(0, 0, 0, dp(12));
-
-    TextView title = new TextView(this);
-    title.setText(R.string.home_course_details_title);
-    title.setTextColor(themeTextColor());
-    title.setTextSize(22);
-    title.setTypeface(null, android.graphics.Typeface.BOLD);
-    titleBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-
-    ScheduleEntry[] selectedEntry = {entries.get(selectedIndex)};
-    ImageButton edit =
-        createDetailsIconButton(R.drawable.ic_edit, R.string.home_course_details_edit);
-    edit.setOnClickListener(view -> openCourseEditor(selectedEntry[0], dialog));
-    titleBar.addView(edit, new LinearLayout.LayoutParams(dp(44), dp(44)));
-    sheet.addView(titleBar);
-
-    NestedScrollView scroll = new NestedScrollView(this);
-    scroll.setFillViewport(true);
-    scroll.setNestedScrollingEnabled(true);
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    LinearLayout selectedDetails = new LinearLayout(this);
-    selectedDetails.setOrientation(LinearLayout.VERTICAL);
-    selectedDetails.addView(createCourseDetailsCard(entries.get(selectedIndex)));
-    content.addView(selectedDetails);
-
-    if (entries.size() > 1) {
-      TextView selectorTitle = new TextView(this);
-      selectorTitle.setText(R.string.home_course_selector_title);
-      selectorTitle.setTextColor(themeMutedColor());
-      selectorTitle.setTextSize(16);
-      selectorTitle.setPadding(dp(4), dp(8), 0, dp(8));
-      content.addView(selectorTitle);
-
-      RadioGroup selector = new RadioGroup(this);
-      selector.setOrientation(RadioGroup.VERTICAL);
-      selector.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
-      for (int index = 0; index < entries.size(); index++) {
-        ScheduleEntry entry = entries.get(index);
-        RadioButton option = new RadioButton(this);
-        option.setId(View.generateViewId());
-        option.setTag(index);
-        option.setText(
-            entry.courseName
-                + " · "
-                + getString(R.string.home_course_details_week, entry.weekNumber));
-        option.setTextColor(themeTextColor());
-        option.setTextSize(16);
-        option.setGravity(Gravity.CENTER_VERTICAL);
-        option.setMinHeight(dp(56));
-        option.setPadding(dp(16), dp(8), dp(14), dp(8));
-        option.setButtonTintList(
-            new ColorStateList(
-                new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
-                new int[] {themeAccentColor(), themeMutedColor()}));
-        option.setBackground(createRoundedColorBackground(themeInputColor(), dp(16)));
-        LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(-1, -2);
-        optionParams.topMargin = index == 0 ? 0 : dp(8);
-        selector.addView(option, optionParams);
-      }
-      selector.setOnCheckedChangeListener(
-          (group, checkedId) -> {
-            View checked = group.findViewById(checkedId);
-            if (checked instanceof RadioButton && checked.getTag() instanceof Integer) {
-              int index = (Integer) checked.getTag();
-              selectedEntry[0] = entries.get(index);
-              selectedDetails.removeAllViews();
-              selectedDetails.addView(createCourseDetailsCard(entries.get(index)));
-            }
-          });
-      content.addView(selector);
-      RadioButton initial = (RadioButton) selector.getChildAt(selectedIndex);
-      initial.setChecked(true);
-    }
-    scroll.addView(content);
-    sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-    ImageButton close =
-        createDetailsIconButton(R.drawable.ic_close, R.string.home_course_details_close);
-    close.setOnClickListener(view -> dialog.dismiss());
-    LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(44), dp(44));
-    closeParams.gravity = Gravity.END;
-    closeParams.topMargin = dp(12);
-    sheet.addView(close, closeParams);
-
-    dialog.setContentView(sheet);
-    dialog.setOnShowListener(
-        ignored -> {
-          int bottomSheetId =
-              getResources()
-                  .getIdentifier("design_bottom_sheet", "id", "com.google.android.material");
-          FrameLayout bottomSheet = bottomSheetId == 0 ? null : dialog.findViewById(bottomSheetId);
-          if (bottomSheet != null) {
-            BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
-            behavior.setSkipCollapsed(true);
-            behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+    courseDetailSheetController.show(
+        this,
+        entries,
+        new CourseDetailSheetController.Style(
+            themeAccentColor(),
+            themeSurfaceColor(),
+            themeInputColor(),
+            themeTextColor(),
+            themeMutedColor(),
+            themeBadgeColor(),
+            showCourseCategory,
+            renderedWeekNumber),
+        new CourseDetailSheetController.Callbacks() {
+          @Override
+          public void onCopyName(ScheduleEntry entry) {
+            copyCourseName(entry);
           }
+
+          @Override
+          public void onCopyInfo(ScheduleEntry entry) {
+            copyCourseInfo(entry);
+          }
+
+          @Override
+          public void onEdit(ScheduleEntry entry) {
+            openCourseEditor(entry);
+          }
+
+          @Override
+          public void onClosed() {}
         });
-    dialog.show();
   }
 
-  private ImageButton createDetailsIconButton(int iconRes, int descriptionRes) {
-    ImageButton button = new ImageButton(this);
-    button.setImageResource(iconRes);
-    button.setColorFilter(Color.BLACK);
-    button.setContentDescription(getString(descriptionRes));
-    button.setBackground(createRoundedColorBackground(themeInputColor(), dp(14)));
-    button.setPadding(dp(10), dp(10), dp(10), dp(10));
-    button.setScaleType(ImageView.ScaleType.CENTER);
-    button.setClickable(true);
-    button.setFocusable(true);
-    return button;
-  }
-
-  private void openCourseEditor(ScheduleEntry entry, BottomSheetDialog dialog) {
+  private void openCourseEditor(ScheduleEntry entry) {
     if (entry == null || viewModel == null) {
       return;
     }
@@ -864,144 +749,8 @@ public class MainActivity extends AppCompatActivity {
     intent.putExtra(TimetableManagerActivity.EXTRA_PAGE, TimetableManagerActivity.PAGE_COURSE);
     intent.putExtra(TimetableManagerActivity.EXTRA_TIMETABLE_ID, timetableId);
     intent.putExtra(TimetableManagerActivity.EXTRA_COURSE_ID, entry.courseId);
-    dialog.dismiss();
+    courseDetailSheetController.dismiss();
     startActivity(intent);
-  }
-
-  private View createCourseDetailsCard(ScheduleEntry entry) {
-    MaterialCardView card = new MaterialCardView(this);
-    card.setCardBackgroundColor(themeInputColor());
-    card.setRadius(dp(20));
-    card.setCardElevation(0);
-    card.setStrokeWidth(0);
-    card.setContentPadding(dp(16), dp(16), dp(16), dp(16));
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-
-    if (showCourseCategory && hasText(entry.category)) {
-      TextView category = new TextView(this);
-      category.setText(entry.category);
-      category.setTextColor(themeMutedColor());
-      category.setTextSize(11);
-      category.setIncludeFontPadding(false);
-      category.setMaxLines(2);
-      category.setEllipsize(TextUtils.TruncateAt.END);
-      category.setPadding(dp(8), dp(4), dp(8), dp(4));
-      category.setBackground(createRoundedColorBackground(themeBadgeColor(), dp(8)));
-      LinearLayout.LayoutParams categoryParams = new LinearLayout.LayoutParams(-2, -2);
-      categoryParams.bottomMargin = dp(10);
-      content.addView(category, categoryParams);
-    }
-
-    LinearLayout heading = new LinearLayout(this);
-    heading.setGravity(Gravity.CENTER_VERTICAL);
-    View colorBar = new View(this);
-    colorBar.setBackground(createRoundedColorBackground(parseCourseColor(entry.color), dp(4)));
-    heading.addView(colorBar, new LinearLayout.LayoutParams(dp(5), dp(36)));
-    TextView name = new TextView(this);
-    name.setText(entry.courseName);
-    name.setTextColor(ContextCompat.getColor(this, R.color.settings_text));
-    name.setTextSize(22);
-    name.setTypeface(null, android.graphics.Typeface.BOLD);
-    name.setClickable(true);
-    name.setFocusable(true);
-    name.setContentDescription(
-        entry.courseName + " · " + getString(R.string.home_course_copy_name));
-    name.setOnClickListener(view -> copyCourseName(entry));
-    LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1f);
-    nameParams.leftMargin = dp(12);
-    heading.addView(name, nameParams);
-    if (entry.weekNumber != renderedWeekNumber) {
-      TextView badge = new TextView(this);
-      badge.setText(R.string.home_non_current_week);
-      badge.setTextColor(themeMutedColor());
-      badge.setTextSize(11);
-      badge.setBackground(createRoundedColorBackground(themeBadgeColor(), dp(8)));
-      badge.setPadding(dp(8), dp(4), dp(8), dp(4));
-      heading.addView(badge);
-    }
-    content.addView(heading);
-
-    addCourseDetailRow(
-        content,
-        R.drawable.ic_calendar,
-        getString(R.string.home_course_details_week, entry.weekNumber));
-    String time = formatEntryTime(entry);
-    if (!time.isEmpty()) {
-      addCourseDetailRow(
-          content, R.drawable.ic_schedule, getString(R.string.home_course_details_time, time));
-    }
-    if (hasText(entry.teacher)) {
-      addCourseDetailRow(
-          content,
-          R.drawable.ic_person,
-          getString(R.string.home_course_details_teacher, entry.teacher));
-    }
-    if (hasText(entry.location)) {
-      addCourseDetailRow(
-          content,
-          R.drawable.ic_location,
-          getString(R.string.home_course_details_location, entry.location));
-    }
-    if (hasText(entry.remarks)) {
-      addCourseDetailRow(
-          content,
-          R.drawable.ic_note,
-          getString(R.string.home_course_details_remarks, entry.remarks));
-    }
-    com.google.android.material.button.MaterialButton copyInfo =
-        new com.google.android.material.button.MaterialButton(this);
-    copyInfo.setText(R.string.home_course_copy_info);
-    copyInfo.setAllCaps(false);
-    copyInfo.setTextSize(14);
-    copyInfo.setTextColor(themeTextColor());
-    copyInfo.setBackgroundTintList(ColorStateList.valueOf(themeSurfaceColor()));
-    copyInfo.setCornerRadius(dp(14));
-    copyInfo.setOnClickListener(view -> copyCourseInfo(entry));
-    LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(-1, dp(42));
-    copyParams.topMargin = dp(8);
-    content.addView(copyInfo, copyParams);
-    card.addView(content);
-    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-    params.bottomMargin = dp(10);
-    card.setLayoutParams(params);
-    return card;
-  }
-
-  private void addCourseDetailRow(LinearLayout parent, int iconRes, String text) {
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(9), 0, dp(9));
-    ImageView icon = new ImageView(this);
-    icon.setImageResource(iconRes);
-    icon.setColorFilter(Color.BLACK);
-    row.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
-    TextView value = new TextView(this);
-    value.setText(text);
-    value.setTextColor(themeTextColor());
-    value.setTextSize(16);
-    value.setMaxLines(3);
-    value.setEllipsize(TextUtils.TruncateAt.END);
-    LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(0, -2, 1f);
-    valueParams.leftMargin = dp(14);
-    row.addView(value, valueParams);
-    parent.addView(row);
-  }
-
-  private String formatEntryTime(ScheduleEntry entry) {
-    if (entry.periodLabel != null && entry.displayTime != null) {
-      return entry.periodLabel + "  " + entry.displayTime;
-    }
-    if (entry.periodLabel != null) {
-      return entry.periodLabel;
-    }
-    if (entry.displayTime != null) {
-      return entry.displayTime;
-    }
-    if (entry.startTime != null && entry.endTime != null) {
-      return entry.startTime + "–" + entry.endTime;
-    }
-    return "";
   }
 
   private void copyCourseName(ScheduleEntry entry) {
@@ -1017,7 +766,7 @@ public class MainActivity extends AppCompatActivity {
       info.append('\n').append(entry.category);
     }
     info.append('\n').append(getString(R.string.home_course_details_week, entry.weekNumber));
-    String time = formatEntryTime(entry);
+    String time = CourseDetailSheetController.formatEntryTime(entry);
     if (!time.isEmpty()) {
       info.append('\n').append(getString(R.string.home_course_details_time, time));
     }
@@ -1048,13 +797,6 @@ public class MainActivity extends AppCompatActivity {
     return value != null && !value.trim().isEmpty();
   }
 
-  private GradientDrawable createRoundedColorBackground(int color, int radiusDp) {
-    GradientDrawable background = new GradientDrawable();
-    background.setColor(color);
-    background.setCornerRadius(radiusDp);
-    return background;
-  }
-
   private int themeAccentColor() {
     return themeColor == 0 ? ContextCompat.getColor(this, R.color.settings_accent) : themeColor;
   }
@@ -1081,10 +823,6 @@ public class MainActivity extends AppCompatActivity {
 
   private int themeBadgeColor() {
     return ColorUtils.setAlphaComponent(themeAccentColor(), 34);
-  }
-
-  private int parseCourseColor(String color) {
-    return parseThemeColor(color);
   }
 
   private int dp(int value) {

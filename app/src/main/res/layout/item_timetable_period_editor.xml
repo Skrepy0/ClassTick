@@ -69,5 +69,5 @@
         android:contentDescription="@string/settings_timetable_remove_period"
         android:padding="12dp"
         android:src="@drawable/ic_delete"
-        app:tint="@android:color/black" />
+         />
 </LinearLayout>

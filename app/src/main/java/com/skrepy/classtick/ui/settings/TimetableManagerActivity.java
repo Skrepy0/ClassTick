@@ -73,6 +73,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   static final String PAGE_COURSES = "courses";
   public static final String PAGE_COURSE = "course";
   static final String PAGE_MEETINGS = "meetings";
+  private static final String THEME_SURFACE_TAG = "settings_theme_surface";
+  private static final String THEME_TEXT_TAG = "settings_theme_text";
+  private static final String THEME_MUTED_TAG = "settings_theme_muted";
+  private static final String THEME_ACCENT_TAG = "settings_theme_accent";
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
   private KeyboardVisibilityHelper keyboardVisibilityHelper;
@@ -108,6 +112,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private boolean createOnLaunch;
   private boolean returnToHomeAfterCreate;
   private int pageGeneration;
+  private int themeLoadGeneration;
   private long activeTimetableId = -1;
   private TimetableEntity timetable;
   private EditText timetableName;
@@ -234,7 +239,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courseFab.setImageResource(R.drawable.ic_add);
     courseFab.setContentDescription(getString(R.string.settings_course_add_title));
     courseFab.setBackgroundResource(R.drawable.bg_settings_fab);
-    courseFab.setColorFilter(Color.BLACK);
+    courseFab.setColorFilter(themeAccent());
     courseFab.setPadding(dp(16), dp(16), dp(16), dp(16));
     FrameLayout.LayoutParams fabParams =
         new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END | Gravity.BOTTOM);
@@ -243,7 +248,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     managementDeleteFab =
         iconButton(R.drawable.ic_delete, R.string.settings_timetable_delete_selected);
     managementDeleteFab.setBackgroundResource(R.drawable.bg_settings_fab);
-    managementDeleteFab.setColorFilter(Color.BLACK);
+    managementDeleteFab.setColorFilter(themeAccent());
     managementDeleteFab.setPadding(dp(16), dp(16), dp(16), dp(16));
     FrameLayout.LayoutParams deleteFabParams =
         new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END | Gravity.BOTTOM);
@@ -260,14 +265,15 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     dao = ScheduleDatabase.getInstance(this).scheduleDao();
     repository = new TimetableManagementRepository(dao);
     preferences = new SchedulePreferencesStore(this);
-    final int generation = uiCallbackGuard.nextGeneration();
+    final int themeGeneration = ++themeLoadGeneration;
     preferences.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
-            postUi(
-                generation,
+            runOnUiThread(
                 () -> {
+                  if (themeGeneration != themeLoadGeneration || isFinishing() || isDestroyed())
+                    return;
                   themeColor = parseThemeColor(settings.themeColor);
                   applyThemeColor();
                 });
@@ -276,6 +282,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           @Override
           public void onError(Throwable error) {}
         });
+    final int generation = uiCallbackGuard.nextGeneration();
     preferences.readActiveTimetableId(
         new SchedulePreferencesStore.ActiveTimetableCallback() {
           @Override
@@ -534,7 +541,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     heading.addView(selection, new LinearLayout.LayoutParams(dp(40), dp(44)));
                     ImageView timetableIcon = new ImageView(this);
                     timetableIcon.setImageResource(R.drawable.ic_timetable);
-                    timetableIcon.setColorFilter(Color.BLACK);
+                    timetableIcon.setColorFilter(themeAccent());
                     timetableIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
                     timetableIcon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
                     heading.addView(timetableIcon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -715,8 +722,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     LinearLayout courseHeading = new LinearLayout(this);
     courseHeading.setGravity(Gravity.CENTER_VERTICAL);
     ImageView courseIcon = new ImageView(this);
-    courseIcon.setImageResource(R.drawable.ic_timetable);
-    courseIcon.setColorFilter(Color.BLACK);
+    courseIcon.setImageResource(R.drawable.ic_school);
+    courseIcon.setColorFilter(themeAccent());
     courseIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
     courseIcon.setBackgroundResource(R.drawable.bg_settings_icon_green);
     courseHeading.addView(courseIcon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -735,7 +742,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courseHeading.addView(courseLabels, labelsParams);
     ImageView courseArrow = new ImageView(this);
     courseArrow.setImageResource(R.drawable.ic_arrow_right);
-    courseArrow.setColorFilter(Color.BLACK);
+    courseArrow.setColorFilter(themeAccent());
     courseArrow.setContentDescription(getString(R.string.settings_course_management_title));
     courseHeading.addView(courseArrow, new LinearLayout.LayoutParams(dp(32), dp(32)));
     courses.addView(courseHeading);
@@ -887,8 +894,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                   if (courses.isEmpty()) {
                     LinearLayout empty = card();
                     ImageView emptyIcon = new ImageView(this);
-                    emptyIcon.setImageResource(R.drawable.ic_timetable);
-                    emptyIcon.setColorFilter(Color.BLACK);
+                    emptyIcon.setImageResource(R.drawable.ic_school);
+                    emptyIcon.setColorFilter(themeAccent());
                     empty.addView(emptyIcon, new LinearLayout.LayoutParams(dp(36), dp(36)));
                     TextView emptyText =
                         text(getString(R.string.settings_course_empty), 14, R.color.settings_muted);
@@ -994,7 +1001,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     meetingHeader.setGravity(Gravity.CENTER_VERTICAL);
     ImageView meetingIcon = new ImageView(this);
     meetingIcon.setImageResource(R.drawable.ic_schedule);
-    meetingIcon.setColorFilter(Color.BLACK);
+    meetingIcon.setColorFilter(themeAccent());
     meetingIcon.setPadding(dp(7), dp(7), dp(7), dp(7));
     meetingIcon.setBackgroundResource(R.drawable.bg_settings_icon_green);
     meetingHeader.addView(meetingIcon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1144,7 +1151,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     header.addView(heading, headingParams);
     ImageButton collapseButton =
         iconButton(R.drawable.ic_arrow_down, R.string.settings_course_meetings_title);
-    collapseButton.setColorFilter(Color.BLACK);
+    collapseButton.setColorFilter(themeAccent());
     header.addView(collapseButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
     ImageButton removeButton = new ImageButton(this);
     removeButton.setImageResource(R.drawable.ic_delete);
@@ -1582,7 +1589,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     row.setPadding(0, dp(4), 0, dp(4));
     ImageView icon = new ImageView(this);
     icon.setImageResource(iconRes);
-    icon.setColorFilter(Color.BLACK);
+    icon.setColorFilter(themeAccent());
     icon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
     icon.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1608,7 +1615,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     row.setPadding(0, dp(4), 0, dp(4));
     ImageView icon = new ImageView(this);
     icon.setImageResource(iconRes);
-    icon.setColorFilter(Color.BLACK);
+    icon.setColorFilter(themeAccent());
     icon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
     icon.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1635,7 +1642,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     row.setPadding(0, dp(6), 0, dp(6));
     ImageView icon = new ImageView(this);
     icon.setImageResource(R.drawable.ic_palette);
-    icon.setColorFilter(Color.BLACK);
+    icon.setColorFilter(themeAccent());
     icon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
     icon.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1710,7 +1717,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     row.setGravity(Gravity.CENTER_VERTICAL);
     ImageView icon = new ImageView(this);
     icon.setImageResource(iconRes);
-    icon.setColorFilter(Color.BLACK);
+    icon.setColorFilter(themeAccent());
     icon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
     icon.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1748,7 +1755,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     row.setGravity(Gravity.CENTER_VERTICAL);
     ImageView icon = new ImageView(this);
     icon.setImageResource(iconRes);
-    icon.setColorFilter(Color.BLACK);
+    icon.setColorFilter(themeAccent());
     icon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
     icon.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1770,6 +1777,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           String[] split = chip.getText().toString().split(":");
           View pickerContent =
               getLayoutInflater().inflate(R.layout.dialog_time_picker, null, false);
+          pickerContent.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(20)));
           TimePicker picker = pickerContent.findViewById(R.id.timetable_time_picker);
           picker.setIs24HourView(true);
           picker.setHour(Integer.parseInt(split[0]));
@@ -1831,6 +1839,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           String[] split = chip.getText().toString().split(":");
           View pickerContent =
               getLayoutInflater().inflate(R.layout.dialog_time_picker, null, false);
+          pickerContent.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(20)));
           TimePicker picker = pickerContent.findViewById(R.id.timetable_time_picker);
           picker.setIs24HourView(true);
           picker.setHour(Integer.parseInt(split[0]));
@@ -1967,9 +1976,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           selected.clear();
           for (int i = 0; i < boxes.length; i++) {
             boolean checked =
-                checkedId == odd.getId()
-                    ? (i % 2 == 0)
-                    : checkedId != even.getId() || (i % 2 == 1);
+                checkedId == odd.getId() ? (i % 2 == 0) : checkedId != even.getId() || (i % 2 == 1);
             if (checked) selected.add(i + 1);
             boxes[i].setChecked(checked);
           }
@@ -2032,7 +2039,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.VERTICAL);
     card.setPadding(dp(16), dp(14), dp(16), dp(14));
-    card.setBackgroundResource(R.drawable.bg_settings_card);
+    card.setTag(THEME_SURFACE_TAG);
+    card.setBackground(createRoundedColorBackground(surfaceBackgroundColor(), dp(28)));
     return card;
   }
 
@@ -2082,7 +2090,20 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     TextView text = new TextView(this);
     text.setText(value);
     text.setTextSize(size);
-    text.setTextColor(color == R.color.settings_accent ? themeAccent() : getColor(color));
+    if (color == R.color.settings_accent) {
+      text.setTag(THEME_ACCENT_TAG);
+      text.setTextColor(themeAccent());
+    } else if (color == R.color.settings_muted) {
+      text.setTag(THEME_MUTED_TAG);
+      text.setTextColor(
+          ColorUtils.blendARGB(getColor(R.color.settings_muted), themeAccent(), 0.24f));
+    } else if (color == R.color.settings_text) {
+      text.setTag(THEME_TEXT_TAG);
+      text.setTextColor(
+          ColorUtils.blendARGB(getColor(R.color.settings_text), themeAccent(), 0.16f));
+    } else {
+      text.setTextColor(getColor(color));
+    }
     return text;
   }
 
@@ -2091,7 +2112,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     button.setImageResource(iconRes);
     button.setContentDescription(getString(descriptionRes));
     button.setBackgroundResource(android.R.color.transparent);
-    button.setColorFilter(Color.BLACK);
+    button.setColorFilter(themeAccent());
     button.setPadding(dp(10), dp(10), dp(10), dp(10));
     button.setMinimumWidth(dp(44));
     button.setMinimumHeight(dp(44));
@@ -2164,12 +2185,32 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     return ColorUtils.calculateLuminance(color) > 0.55 ? Color.DKGRAY : Color.WHITE;
   }
 
+  private int surfaceBackgroundColor() {
+    return ColorUtils.blendARGB(getColor(R.color.settings_card), themeAccent(), 0.10f);
+  }
+
   private int inputBackgroundColor() {
     return ColorUtils.blendARGB(getColor(R.color.settings_background), themeAccent(), 0.10f);
   }
 
   private void applyThemeToViewTree(View view) {
     if (view == null) return;
+    if (THEME_SURFACE_TAG.equals(view.getTag())) {
+      view.setBackground(createRoundedColorBackground(surfaceBackgroundColor(), dp(28)));
+    }
+    if (view instanceof TextView) {
+      if (THEME_MUTED_TAG.equals(view.getTag())) {
+        ((TextView) view)
+            .setTextColor(
+                ColorUtils.blendARGB(getColor(R.color.settings_muted), themeAccent(), 0.24f));
+      } else if (THEME_TEXT_TAG.equals(view.getTag())) {
+        ((TextView) view)
+            .setTextColor(
+                ColorUtils.blendARGB(getColor(R.color.settings_text), themeAccent(), 0.16f));
+      } else if (THEME_ACCENT_TAG.equals(view.getTag())) {
+        ((TextView) view).setTextColor(themeAccent());
+      }
+    }
     if (view instanceof EditText) {
       ((EditText) view).setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(16)));
       ((EditText) view).setGravity(Gravity.CENTER);

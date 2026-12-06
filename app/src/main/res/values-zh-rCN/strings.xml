@@ -67,7 +67,7 @@
     <string name="settings_interface_summary">主题颜色、背景和课表显示</string>
     <string name="settings_appearance">语言与外观</string>
     <string name="settings_timetable_management">时间表设置</string>
-    <string name="settings_timetable_edit">编辑时间表</string>
+    <string name="settings_timetable_edit">编辑课表</string>
     <string name="settings_timetable_summary">管理时间表预设</string>
     <string name="settings_course_timetable_management">课程表管理</string>
     <string name="settings_course_timetable_add">新增课表</string>
@@ -165,7 +165,7 @@
     <string name="settings_timetable_discard_title">放弃更改？</string>
     <string name="settings_timetable_discard_message">尚未保存的更改将会丢失。</string>
     <string name="settings_timetable_discard_action">放弃</string>
-    <string name="settings_timetable_base_title">编辑课表</string>
+    <string name="settings_timetable_base_title">编辑时间表</string>
     <string name="settings_timetable_period_page_title">每日节次</string>
     <string name="settings_timetable_name_summary">显示在预设列表中的唯一名称</string>
     <string name="settings_timetable_weeks_summary">上课周数，范围为 1 到 52 周</string>

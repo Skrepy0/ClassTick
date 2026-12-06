@@ -67,7 +67,7 @@
     <string name="settings_interface_summary">Theme, background, and timetable display</string>
     <string name="settings_appearance">Language and appearance</string>
     <string name="settings_timetable_management">Schedule settings</string>
-    <string name="settings_timetable_edit">Edit schedule</string>
+    <string name="settings_timetable_edit">Edit course timetable</string>
     <string name="settings_timetable_summary">Manage schedule presets</string>
     <string name="settings_course_timetable_management">Course timetable management</string>
     <string name="settings_course_timetable_add">Add timetable</string>
@@ -75,8 +75,11 @@
     <string name="settings_course_timetable_summary">View the active timetable and management options</string>
     <string name="settings_course_timetable_switch">Switch timetable</string>
     <string name="settings_course_timetable_current_summary">%1$s · %2$d weeks</string>
+    <string name="settings_course_timetable_active_summary">Active · %1$d weeks</string>
     <string name="settings_course_timetable_delete_title">Delete timetable?</string>
     <string name="settings_course_timetable_delete_message">Delete “%1$s” and its courses? This cannot be undone.</string>
+    <string name="settings_course_timetable_delete_batch_title">Delete selected timetables?</string>
+    <string name="settings_course_timetable_delete_batch_message">Delete %1$d selected timetables? This cannot be undone.</string>
     <string name="settings_structure">Schedule cycle and periods</string>
     <string name="settings_structure_summary">Start date, weeks, and period times</string>
     <string name="settings_data_management">Data management</string>
@@ -162,7 +165,7 @@
     <string name="settings_timetable_discard_title">Discard changes?</string>
     <string name="settings_timetable_discard_message">Your unsaved changes will be lost.</string>
     <string name="settings_timetable_discard_action">Discard</string>
-    <string name="settings_timetable_base_title">Edit timetable</string>
+    <string name="settings_timetable_base_title">Edit schedule</string>
     <string name="settings_timetable_period_page_title">Daily periods</string>
     <string name="settings_timetable_name_summary">A unique name shown in the preset list</string>
     <string name="settings_timetable_weeks_summary">Number of teaching weeks, from 1 to 52</string>

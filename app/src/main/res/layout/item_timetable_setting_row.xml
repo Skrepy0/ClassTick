@@ -29,7 +29,7 @@
              android:background="@drawable/bg_settings_icon_blue"
             android:padding="8dp"
             android:src="@drawable/ic_edit"
-            app:tint="@android:color/black" />
+             />
 
         <TextView
             android:id="@+id/timetable_setting_label"

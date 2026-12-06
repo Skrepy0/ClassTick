@@ -70,6 +70,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   static final String PAGE_PERIODS = "periods";
   private static final int REQUEST_IMPORT_JSON = 4101;
   private static final int REQUEST_BACKGROUND_IMAGE = 4102;
+  private static final String THEME_SURFACE_TAG = "settings_theme_surface";
+  private static final String THEME_TEXT_TAG = "settings_theme_text";
+  private static final String THEME_MUTED_TAG = "settings_theme_muted";
   private SchedulePreferencesStore preferencesStore;
   private TimetablePresetRepository presetRepository;
   private TimetableJsonImportRepository jsonImportRepository;
@@ -87,6 +90,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private final EditorDirtyState dirtyState = new EditorDirtyState();
   private boolean bindingPageValues;
   private boolean savingChanges;
+  private boolean firstResume = true;
 
   private TextView action;
   private ImageButton addFab;
@@ -106,6 +110,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private List<TimetablePresetEntity> displayedPresets = new ArrayList<>();
   private List<Integer> displayedPeriodCounts = new ArrayList<>();
   private int listLoadGeneration;
+  private int themeLoadGeneration;
   private String pendingListError;
   private EditText nameInput;
   private EditText weeksInput;
@@ -166,8 +171,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
               if (focused != null && !isFinishing())
                 focused.postDelayed(
                     () -> {
-                      if (!isFinishing() && !isDestroyed())
-                        ensureFocusedInputVisible(focused);
+                      if (!isFinishing() && !isDestroyed()) ensureFocusedInputVisible(focused);
                     },
                     delay);
             });
@@ -281,6 +285,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   @Override
   protected void onResume() {
     super.onResume();
+    if (firstResume) {
+      firstResume = false;
+      return;
+    }
     final int generation = uiCallbackGuard.nextGeneration();
     if (timetableListMode && !managingPresets && content != null) {
       renderPresetList();
@@ -549,7 +557,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.VERTICAL);
     card.setPadding(dp(16), dp(16), dp(16), dp(16));
-    card.setBackgroundResource(R.drawable.bg_settings_card);
+    card.setTag(THEME_SURFACE_TAG);
+    card.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
     return card;
   }
 
@@ -562,6 +571,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private TextView settingHeading(int textRes) {
     TextView text = new TextView(this);
     text.setText(textRes);
+    text.setTag(THEME_TEXT_TAG);
     text.setTextColor(themeTextColor());
     text.setTextSize(16);
     return text;
@@ -570,6 +580,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private TextView settingSummary(int textRes) {
     TextView text = new TextView(this);
     text.setText(textRes);
+    text.setTag(THEME_MUTED_TAG);
     text.setTextColor(themeMutedColor());
     text.setTextSize(13);
     return text;
@@ -577,20 +588,21 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private TextView settingValueText() {
     TextView text = new TextView(this);
+    text.setTag(THEME_MUTED_TAG);
     text.setTextColor(themeMutedColor());
     text.setTextSize(13);
     return text;
   }
 
   private void loadInterfaceSettingsIntoControls() {
-    final int generation = uiCallbackGuard.nextGeneration();
+    final int generation = ++themeLoadGeneration;
     preferencesStore.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
-            postUi(
-                generation,
+            runOnUiThread(
                 () -> {
+                  if (generation != themeLoadGeneration || isFinishing() || isDestroyed()) return;
                   bindingInterfaceSettings = true;
                   interfaceThemeColor =
                       settings.themeColor == null ? "#806500" : settings.themeColor;
@@ -625,14 +637,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void loadDetailThemeColor() {
-    final int generation = uiCallbackGuard.nextGeneration();
+    final int generation = ++themeLoadGeneration;
     preferencesStore.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
-            postUi(
-                generation,
+            runOnUiThread(
                 () -> {
+                  if (generation != themeLoadGeneration || isFinishing() || isDestroyed()) return;
                   interfaceThemeColor =
                       settings.themeColor == null ? "#806500" : settings.themeColor;
                   applyDetailThemeColor();
@@ -690,11 +702,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     }
     if (addFab != null) {
       addFab.setBackground(createRoundedColorBackground(color, dp(28)));
-      addFab.setColorFilter(Color.BLACK);
+      addFab.setColorFilter(contrastColor(color));
     }
     if (deleteFab != null) {
       deleteFab.setBackground(createRoundedColorBackground(color, dp(28)));
-      deleteFab.setColorFilter(Color.BLACK);
+      deleteFab.setColorFilter(contrastColor(color));
     }
     if (interfaceBackgroundPreview != null) {
       interfaceBackgroundPreview.setBackground(
@@ -741,6 +753,16 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void applyDetailThemeViews(View view) {
     if (view == null) return;
+    if (THEME_SURFACE_TAG.equals(view.getTag())) {
+      view.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    }
+    if (view instanceof TextView && !(view instanceof EditText)) {
+      if (THEME_MUTED_TAG.equals(view.getTag())) {
+        ((TextView) view).setTextColor(themeMutedColor());
+      } else if (THEME_TEXT_TAG.equals(view.getTag())) {
+        ((TextView) view).setTextColor(themeTextColor());
+      }
+    }
     if (view instanceof EditText) {
       view.setBackground(createRoundedColorBackground(themeInputColor(), dp(16)));
       ((EditText) view).setGravity(Gravity.CENTER);
@@ -755,7 +777,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         && view != addFab
         && view != deleteFab
         && view != interfaceBackgroundPreview) {
-      ((ImageView) view).setColorFilter(Color.BLACK);
+      ((ImageView) view).setColorFilter(themeAccentColor());
     } else if (view instanceof SwitchCompat) {
       applySwitchTint((SwitchCompat) view);
     }
@@ -1201,9 +1223,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           displayPresetList(displayedPresets, displayedPeriodCounts);
         });
     content.removeAllViews();
-    errorText = new TextView(this);
-    errorText.setTextColor(getColor(R.color.settings_muted));
-    errorText.setTextSize(14);
+    errorText = errorTextView();
     content.addView(errorText, fullParams(4));
     final int generation = uiCallbackGuard.nextGeneration();
     listLoadGeneration = generation;
@@ -1254,9 +1274,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     selectAllCheck.setEnabled(!selectablePresetIds.isEmpty());
     selectionCount.setText(
         getString(R.string.settings_timetable_selection_count, selectedPresetIds.size()));
-    errorText = new TextView(this);
-    errorText.setTextColor(getColor(R.color.settings_muted));
-    errorText.setTextSize(14);
+    errorText = errorTextView();
     content.addView(errorText, fullParams(4));
     if (pendingListError != null) {
       errorText.setText(pendingListError);
@@ -1304,6 +1322,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     arrow.setVisibility(renderedRow.showArrow ? View.VISIBLE : View.GONE);
     check.setOnClickListener(view -> togglePresetSelection(preset.id));
     delete.setOnClickListener(view -> showDeletePresetConfirmation(preset.id, displayName));
+    card.setTag(THEME_SURFACE_TAG);
+    card.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    applyDetailThemeViews(card);
     card.setContentDescription(displayName);
     card.setOnClickListener(
         view -> {
@@ -1441,12 +1462,16 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         TimetablePresetEditorController.baseState(
             snapshot.preset.name, snapshot.preset.totalWeeks, editingBuiltIn);
     View nameRow = getLayoutInflater().inflate(R.layout.item_timetable_setting_row, content, false);
+    nameRow.setTag(THEME_SURFACE_TAG);
+    nameRow.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
     ImageView nameIcon = nameRow.findViewById(R.id.timetable_setting_icon);
     nameIcon.setImageResource(R.drawable.ic_edit);
-    nameIcon.setColorFilter(Color.BLACK);
+    nameIcon.setColorFilter(themeAccentColor());
+    ((TextView) nameRow.findViewById(R.id.timetable_setting_label)).setTextColor(themeTextColor());
     ((TextView) nameRow.findViewById(R.id.timetable_setting_label))
         .setText(R.string.settings_timetable_name);
     nameInput = nameRow.findViewById(R.id.timetable_setting_input);
+    nameInput.setBackground(createRoundedColorBackground(themeInputColor(), dp(16)));
     nameInput.setText(
         editingBuiltIn ? getString(R.string.settings_timetable_builtin_name) : baseState.name);
     nameInput.setEnabled(baseState.nameEditable);
@@ -1454,27 +1479,39 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     nameInput.setInputType(
         android.text.InputType.TYPE_CLASS_TEXT
             | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    applyDetailThemeViews(nameRow);
     content.addView(nameRow, fullParams(8));
 
     View weeksRow =
         getLayoutInflater().inflate(R.layout.item_timetable_setting_row, content, false);
+    weeksRow.setTag(THEME_SURFACE_TAG);
+    weeksRow.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
     ImageView weeksIcon = weeksRow.findViewById(R.id.timetable_setting_icon);
     weeksIcon.setImageResource(R.drawable.ic_calendar);
-    weeksIcon.setColorFilter(Color.BLACK);
+    weeksIcon.setColorFilter(themeAccentColor());
+    ((TextView) weeksRow.findViewById(R.id.timetable_setting_label)).setTextColor(themeTextColor());
     ((TextView) weeksRow.findViewById(R.id.timetable_setting_label))
         .setText(R.string.settings_timetable_total_weeks);
     weeksInput = weeksRow.findViewById(R.id.timetable_setting_input);
+    weeksInput.setBackground(createRoundedColorBackground(themeInputColor(), dp(16)));
     weeksInput.setText(String.valueOf(snapshot.preset.totalWeeks));
     weeksInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     watchDirty(weeksInput);
+    applyDetailThemeViews(weeksRow);
     content.addView(weeksRow, fullParams(10));
 
     View periodsRow =
         getLayoutInflater().inflate(R.layout.item_timetable_period_summary, content, false);
+    periodsRow.setTag(THEME_SURFACE_TAG);
+    periodsRow.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    ImageView periodsIcon = periodsRow.findViewById(R.id.timetable_period_summary_icon);
+    periodsIcon.setColorFilter(themeAccentColor());
     periodCountView = periodsRow.findViewById(R.id.timetable_period_summary_count);
+    periodCountView.setTextColor(themeMutedColor());
     periodCountView.setText(
         getString(R.string.settings_timetable_periods, snapshot.periods.size()));
     periodsRow.setOnClickListener(view -> IntentBuilder.openPeriodsEditor(this, presetId));
+    applyDetailThemeViews(periodsRow);
     content.addView(periodsRow, fullParams(10));
     errorText = errorTextView();
     content.addView(errorText, fullParams(8));
@@ -1509,7 +1546,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     editingBuiltIn = snapshot.preset.builtIn;
     TextView intro = new TextView(this);
     intro.setText(R.string.settings_timetable_periods_summary);
-    intro.setTextColor(getColor(R.color.settings_muted));
+    intro.setTag(THEME_MUTED_TAG);
+    intro.setTextColor(themeMutedColor());
     intro.setTextSize(14);
     content.addView(intro, fullParams(8));
     periodRows.clear();
@@ -1527,7 +1565,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private TextView errorTextView() {
     TextView error = new TextView(this);
-    error.setTextColor(getColor(R.color.settings_muted));
+    error.setTag(THEME_MUTED_TAG);
+    error.setTextColor(themeMutedColor());
     error.setTextSize(14);
     return error;
   }
@@ -1535,8 +1574,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void addPeriodRow(int number, int originalNumber, String start, String end) {
     View row =
         getLayoutInflater().inflate(R.layout.item_timetable_period_editor, periodContainer, false);
-    ((TextView) row.findViewById(R.id.timetable_period_number))
-        .setText(getString(R.string.settings_timetable_period_number, number));
+    row.setTag(THEME_SURFACE_TAG);
+    row.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    TextView periodNumber = row.findViewById(R.id.timetable_period_number);
+    periodNumber.setTextColor(themeTextColor());
+    periodNumber.setText(getString(R.string.settings_timetable_period_number, number));
     EditText startInput = row.findViewById(R.id.timetable_period_start);
     EditText endInput = row.findViewById(R.id.timetable_period_end);
     startInput.setText(start);
@@ -1551,7 +1593,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     configureTimeInput(endInput);
     PeriodRow state = new PeriodRow(number, originalNumber, startInput, endInput, row);
     ImageButton remove = row.findViewById(R.id.timetable_period_remove);
-    remove.setColorFilter(Color.BLACK);
+    remove.setColorFilter(themeAccentColor());
     remove.setOnClickListener(view -> removePeriod(state));
     periodRows.add(state);
     periodContainer.addView(row);
@@ -1570,6 +1612,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void showTimePicker(EditText target) {
     int[] time = parseClock(target.getText().toString());
     View pickerView = getLayoutInflater().inflate(R.layout.dialog_time_picker, null, false);
+    pickerView.setBackground(createRoundedColorBackground(themeInputColor(), dp(20)));
     TimePicker picker = pickerView.findViewById(R.id.timetable_time_picker);
     picker.setIs24HourView(true);
     picker.setHour(time[0]);
@@ -1622,9 +1665,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void addPeriodActions() {
     ImageButton add = new ImageButton(this);
     add.setImageResource(R.drawable.ic_add);
-    add.setColorFilter(Color.BLACK);
+    add.setColorFilter(themeAccentColor());
     add.setContentDescription(getString(R.string.settings_timetable_add_period));
-    add.setBackgroundResource(R.drawable.bg_settings_card);
+    add.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    add.setTag(THEME_SURFACE_TAG);
     add.setScaleType(ImageView.ScaleType.CENTER);
     add.setMinimumHeight(dp(52));
     add.setClickable(true);
@@ -1803,12 +1847,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private RadioButton radioButton(int textRes) {
     RadioButton button = new RadioButton(this);
     button.setText(textRes);
-    button.setTextColor(getColor(R.color.settings_text));
+    button.setTag(THEME_TEXT_TAG);
+    button.setTextColor(themeTextColor());
     button.setTextSize(16);
     button.setGravity(Gravity.CENTER_VERTICAL);
     button.setMinHeight(dp(56));
     button.setPadding(dp(16), 0, dp(16), 0);
-    button.setBackgroundResource(R.drawable.bg_settings_card);
+    button.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
     RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(-1, dp(56));
     params.setMargins(0, 0, 0, dp(8));
     button.setLayoutParams(params);
@@ -1838,16 +1883,19 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     row.setOrientation(LinearLayout.VERTICAL);
     row.setMinimumHeight(dp(64));
     row.setPadding(dp(16), dp(12), dp(16), dp(12));
-    row.setBackgroundResource(R.drawable.bg_settings_card);
+    row.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    row.setTag(THEME_SURFACE_TAG);
     row.setLayoutParams(fullParams(8));
     TextView heading = new TextView(this);
     heading.setText(titleRes);
-    heading.setTextColor(getColor(R.color.settings_text));
+    heading.setTag(THEME_TEXT_TAG);
+    heading.setTextColor(themeTextColor());
     heading.setTextSize(16);
     row.addView(heading);
     TextView summary = new TextView(this);
     summary.setText(summaryRes);
-    summary.setTextColor(getColor(R.color.settings_muted));
+    summary.setTag(THEME_MUTED_TAG);
+    summary.setTextColor(themeMutedColor());
     summary.setTextSize(13);
     row.addView(summary);
     target.addView(row);

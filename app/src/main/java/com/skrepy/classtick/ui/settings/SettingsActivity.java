@@ -2,6 +2,7 @@ package com.skrepy.classtick.ui.settings;
 
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.View;
 import androidx.appcompat.app.AppCompatActivity;
@@ -128,7 +129,31 @@ public final class SettingsActivity extends AppCompatActivity {
         ((android.widget.TextView) view).setTextColor(color);
       }
     }
-    applyThemeToViewTree(settingsRoot, Color.BLACK);
+    int[] cards = {
+      R.id.settings_language_row,
+      R.id.settings_interface_row,
+      R.id.settings_course_timetable_row,
+      R.id.settings_timetable_row,
+      R.id.settings_data_row,
+      R.id.settings_about_row
+    };
+    int surface = ColorUtils.blendARGB(getColor(R.color.settings_card), color, 0.10f);
+    for (int id : cards) {
+      View view = findViewById(id);
+      if (view != null) view.setBackground(createRoundedColorBackground(surface, dp(28)));
+    }
+    applyThemeToViewTree(settingsRoot, color);
+  }
+
+  private GradientDrawable createRoundedColorBackground(int color, int radiusDp) {
+    GradientDrawable background = new GradientDrawable();
+    background.setColor(color);
+    background.setCornerRadius(radiusDp);
+    return background;
+  }
+
+  private int dp(int value) {
+    return Math.round(value * getResources().getDisplayMetrics().density);
   }
 
   private void applyThemeToViewTree(View view, int color) {

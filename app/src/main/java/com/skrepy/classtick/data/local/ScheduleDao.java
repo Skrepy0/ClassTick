@@ -292,6 +292,28 @@ public abstract class ScheduleDao {
     return importTimetable(timetable, new ArrayList<>(), courses, meetingsByCourse, weeksByCourse);
   }
 
+  static void validateImportedCourse(CourseEntity course) {
+    if (course == null
+        || course.name == null
+        || course.name.trim().isEmpty()
+        || course.name.trim().length() > 120
+        || !course.hasValidColor()) {
+      throw new IllegalArgumentException("Invalid timetable import course");
+    }
+  }
+
+  static void validateImportedMeeting(CourseMeetingEntity meeting) {
+    if (meeting == null || !meeting.hasValidSchedule()) {
+      throw new IllegalArgumentException("Invalid timetable import meeting");
+    }
+  }
+
+  private static void validateImportedWeek(Integer week, int totalWeeks) {
+    if (week == null || week <= 0 || week > totalWeeks) {
+      throw new IllegalArgumentException("Invalid meeting week");
+    }
+  }
+
   @Transaction
   public long importTimetable(
       TimetableEntity timetable,
@@ -300,6 +322,11 @@ public abstract class ScheduleDao {
       List<List<CourseMeetingEntity>> meetingsByCourse,
       List<List<List<Integer>>> weeksByCourse) {
     if (timetable == null
+        || timetable.name == null
+        || timetable.name.trim().isEmpty()
+        || timetable.totalWeeks <= 0
+        || timetable.weekStartDay < 1
+        || timetable.weekStartDay > 7
         || periods == null
         || courses == null
         || meetingsByCourse == null
@@ -308,43 +335,49 @@ public abstract class ScheduleDao {
         || courses.size() != weeksByCourse.size()) {
       throw new IllegalArgumentException("Invalid timetable import");
     }
-    long timetableId = insertTimetable(timetable);
-    if (!periods.isEmpty()) {
-      for (int index = 0; index < periods.size(); index++) {
-        PeriodEntity period = periods.get(index);
-        if (period == null || period.number != index + 1 || !period.hasValidTimeRange()) {
-          throw new IllegalArgumentException("Invalid timetable import period");
-        }
-        period.timetableId = timetableId;
+    for (int index = 0; index < periods.size(); index++) {
+      PeriodEntity period = periods.get(index);
+      if (period == null || period.number != index + 1 || !period.hasValidTimeRange()) {
+        throw new IllegalArgumentException("Invalid timetable import period");
       }
-      insertPeriodsInternal(periods);
     }
     for (int courseIndex = 0; courseIndex < courses.size(); courseIndex++) {
       CourseEntity course = courses.get(courseIndex);
       List<CourseMeetingEntity> meetings = meetingsByCourse.get(courseIndex);
       List<List<Integer>> meetingWeeks = weeksByCourse.get(courseIndex);
-      if (course == null
-          || meetings == null
+      validateImportedCourse(course);
+      if (meetings == null
           || meetingWeeks == null
           || meetings.isEmpty()
           || meetings.size() != meetingWeeks.size()) {
         throw new IllegalArgumentException("Invalid timetable import course");
       }
+      for (int meetingIndex = 0; meetingIndex < meetings.size(); meetingIndex++) {
+        validateImportedMeeting(meetings.get(meetingIndex));
+        List<Integer> weeks = meetingWeeks.get(meetingIndex);
+        if (weeks == null || weeks.isEmpty()) {
+          throw new IllegalArgumentException("Invalid timetable import meeting");
+        }
+        for (Integer week : weeks) validateImportedWeek(week, timetable.totalWeeks);
+      }
+    }
+
+    long timetableId = insertTimetable(timetable);
+    for (PeriodEntity period : periods) period.timetableId = timetableId;
+    if (!periods.isEmpty()) insertPeriodsInternal(periods);
+    for (int courseIndex = 0; courseIndex < courses.size(); courseIndex++) {
+      CourseEntity course = courses.get(courseIndex);
+      List<CourseMeetingEntity> meetings = meetingsByCourse.get(courseIndex);
+      List<List<Integer>> meetingWeeks = weeksByCourse.get(courseIndex);
       course.timetableId = timetableId;
       long courseId = insertCourseInternal(course);
       for (int meetingIndex = 0; meetingIndex < meetings.size(); meetingIndex++) {
         CourseMeetingEntity meeting = meetings.get(meetingIndex);
         List<Integer> weeks = meetingWeeks.get(meetingIndex);
-        if (meeting == null || weeks == null || weeks.isEmpty()) {
-          throw new IllegalArgumentException("Invalid timetable import meeting");
-        }
         meeting.courseId = courseId;
         long meetingId = insertMeetingInternal(meeting);
         List<MeetingWeekEntity> weekEntities = new ArrayList<>();
-        for (Integer week : weeks) {
-          if (week == null || week <= 0) throw new IllegalArgumentException("Invalid meeting week");
-          weekEntities.add(new MeetingWeekEntity(meetingId, week));
-        }
+        for (Integer week : weeks) weekEntities.add(new MeetingWeekEntity(meetingId, week));
         insertMeetingWeeksInternal(weekEntities);
       }
     }

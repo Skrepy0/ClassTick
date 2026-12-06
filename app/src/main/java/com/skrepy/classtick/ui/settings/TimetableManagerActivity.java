@@ -295,6 +295,9 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private void loadPage() {
     pageGeneration++;
+    savingChanges = false;
+    action.setEnabled(TimetableManagerDisplay.isActionEnabled(savingChanges));
+    action.setAlpha(1f);
     dirtyState.discard();
     bindingPageValues = true;
     content.removeAllViews();

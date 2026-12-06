@@ -20,6 +20,12 @@ public class TimetableManagerDisplayTest {
   }
 
   @Test
+  public void pageLoadEnablesActionWhenNoSaveIsInProgress() {
+    assertTrue(TimetableManagerDisplay.isActionEnabled(false));
+    assertFalse(TimetableManagerDisplay.isActionEnabled(true));
+  }
+
+  @Test
   public void courseEditorRefreshesAfterMeetingEditorReturns() {
     assertTrue(TimetableManagerDisplay.shouldReloadOnResume(TimetableManagerActivity.PAGE_COURSE));
     assertFalse(

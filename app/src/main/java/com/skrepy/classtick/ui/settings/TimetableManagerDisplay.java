@@ -15,4 +15,8 @@ final class TimetableManagerDisplay {
         || TimetableManagerActivity.PAGE_COURSES.equals(page)
         || TimetableManagerActivity.PAGE_COURSE.equals(page);
   }
+
+  static boolean isActionEnabled(boolean savingChanges) {
+    return !savingChanges;
+  }
 }

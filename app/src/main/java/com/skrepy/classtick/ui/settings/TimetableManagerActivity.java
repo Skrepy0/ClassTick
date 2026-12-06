@@ -1047,13 +1047,36 @@ public final class TimetableManagerActivity extends AppCompatActivity {
       showError(new IllegalArgumentException(getString(R.string.settings_course_invalid)));
       return;
     }
-    if (TimetableManagerDisplay.shouldSaveCourseBeforeOpeningMeetings(
-        isNewCourse, dirtyState.shouldConfirmBack())) {
-      openMeetingsAfterSave = true;
-      saveCourse();
-    } else {
-      open(PAGE_MEETINGS, timetableId, courseId);
-    }
+    CourseDraft draft =
+        new CourseDraft(
+            courseId,
+            timetableId,
+            courseName == null ? null : courseName.getText().toString().trim(),
+            selectedColor,
+            null,
+            null,
+            null,
+            null,
+            null,
+            0L,
+            0L,
+            false,
+            dirtyState.shouldConfirmBack());
+    new CourseEditorController(
+            draft,
+            new CourseEditorCallbacks() {
+              @Override
+              public void onSaveRequested(CourseDraft ignored, boolean openAfterSave) {
+                openMeetingsAfterSave = openAfterSave;
+                saveCourse();
+              }
+
+              @Override
+              public void onOpenMeetings(CourseDraft ignored) {
+                open(PAGE_MEETINGS, timetableId, courseId);
+              }
+            })
+        .openMeetings();
   }
 
   private void loadMeetings() {
@@ -1885,19 +1908,9 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private String weeksText(List<MeetingWeekEntity> weeks) {
     if (weeks == null || weeks.isEmpty()) return "1-" + timetable.totalWeeks;
-    List<Integer> sorted = new ArrayList<>();
-    for (MeetingWeekEntity week : weeks) sorted.add(week.weekNumber);
-    java.util.Collections.sort(sorted);
-    boolean range = true;
-    for (int i = 1; i < sorted.size(); i++)
-      if (sorted.get(i) != sorted.get(i - 1) + 1) range = false;
-    if (range) return sorted.get(0) + "-" + sorted.get(sorted.size() - 1);
-    StringBuilder value = new StringBuilder();
-    for (Integer week : sorted) {
-      if (value.length() > 0) value.append(',');
-      value.append(week);
-    }
-    return value.toString();
+    Set<Integer> selected = new HashSet<>();
+    for (MeetingWeekEntity week : weeks) selected.add(week.weekNumber);
+    return MeetingEditorController.formatWeeks(selected);
   }
 
   private static String value(String value) {
@@ -2023,56 +2036,12 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private String formatWeeks(Set<Integer> weeks) {
-    if (weeks.isEmpty()) return "";
-    List<Integer> sorted = new ArrayList<>(weeks);
-    java.util.Collections.sort(sorted);
-    StringBuilder result = new StringBuilder();
-    int start = sorted.get(0);
-    int previous = start;
-    for (int i = 1; i <= sorted.size(); i++) {
-      int current = i == sorted.size() ? Integer.MIN_VALUE : sorted.get(i);
-      if (current != previous + 1) {
-        if (result.length() > 0) result.append(',');
-        if (start == previous) result.append(start);
-        else result.append(start).append('-').append(previous);
-        if (i < sorted.size()) {
-          start = current;
-          previous = current;
-        }
-      } else {
-        previous = current;
-      }
-    }
-    return result.toString();
+    return MeetingEditorController.formatWeeks(weeks);
   }
 
   private List<Integer> parseWeeks(String raw, int total) {
-    List<Integer> result = new ArrayList<>();
-    try {
-      for (String token : raw.split(",")) {
-        String part = token.trim();
-        if (part.isEmpty()) continue;
-        if (part.contains("-")) {
-          String[] ends = part.split("-", -1);
-          if (ends.length != 2)
-            throw new IllegalArgumentException(getString(R.string.settings_course_weeks_invalid));
-          int first = Integer.parseInt(ends[0].trim()), last = Integer.parseInt(ends[1].trim());
-          if (first < 1 || last > total || last < first)
-            throw new IllegalArgumentException(getString(R.string.settings_course_weeks_invalid));
-          for (int week = first; week <= last; week++) if (!result.contains(week)) result.add(week);
-        } else {
-          int week = Integer.parseInt(part);
-          if (week < 1 || week > total)
-            throw new IllegalArgumentException(getString(R.string.settings_course_weeks_invalid));
-          if (!result.contains(week)) result.add(week);
-        }
-      }
-    } catch (NumberFormatException error) {
-      throw new IllegalArgumentException(getString(R.string.settings_course_weeks_invalid));
-    }
-    if (result.isEmpty())
-      throw new IllegalArgumentException(getString(R.string.settings_course_weeks_invalid));
-    return result;
+    return MeetingEditorController.parseWeeks(
+        raw, total, getString(R.string.settings_course_weeks_invalid));
   }
 
   private LinearLayout card() {
@@ -2190,20 +2159,20 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     }
     if (courseFab != null) {
       courseFab.setBackground(createRoundedColorBackground(color, dp(28)));
-      courseFab.setColorFilter(Color.BLACK);
+      courseFab.setColorFilter(contrastColor(color));
     }
     if (managementDeleteFab != null) {
       managementDeleteFab.setBackground(createRoundedColorBackground(color, dp(28)));
-      managementDeleteFab.setColorFilter(Color.BLACK);
+      managementDeleteFab.setColorFilter(contrastColor(color));
     }
     applyThemeToViewTree(rootContainer);
     if (courseFab != null) {
       courseFab.setBackground(createRoundedColorBackground(color, dp(28)));
-      courseFab.setColorFilter(Color.BLACK);
+      courseFab.setColorFilter(contrastColor(color));
     }
     if (managementDeleteFab != null) {
       managementDeleteFab.setBackground(createRoundedColorBackground(color, dp(28)));
-      managementDeleteFab.setColorFilter(Color.BLACK);
+      managementDeleteFab.setColorFilter(contrastColor(color));
     }
   }
 
@@ -2229,7 +2198,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     } else if (view instanceof Spinner) {
       view.setBackground(createRoundedColorBackground(inputBackgroundColor(), dp(16)));
     } else if (view instanceof ImageView && view != courseFab && view != managementDeleteFab) {
-      ((ImageView) view).setColorFilter(Color.BLACK);
+      ((ImageView) view).setColorFilter(themeAccent());
     } else if (view instanceof CheckBox) {
       ((CheckBox) view)
           .setButtonTintList(android.content.res.ColorStateList.valueOf(themeAccent()));

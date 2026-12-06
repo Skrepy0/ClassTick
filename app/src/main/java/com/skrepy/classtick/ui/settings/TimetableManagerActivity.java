@@ -1,5 +1,6 @@
 package com.skrepy.classtick.ui.settings;
 
+import android.annotation.SuppressLint;
 import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -29,6 +30,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.TimePicker;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.ColorUtils;
@@ -816,6 +818,9 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courseFab.setContentDescription(getString(R.string.settings_course_add_title));
     courseFab.setOnClickListener(v -> open(PAGE_COURSE, timetableId, 0));
     if (managingCourses) showManagementHeader(true);
+    LinearLayout courseList = new LinearLayout(this);
+    courseList.setOrientation(LinearLayout.VERTICAL);
+    content.addView(courseList);
     final int generation = pageGeneration;
     executor.execute(
         () -> {
@@ -835,6 +840,50 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                       TimetableManagementSelection.selectableIds(courseIds, new HashSet<>());
                   selectedCourseIds.retainAll(selectableCourseIds);
                   updateManagementHeader();
+                  List<CourseRowModel> rows = new ArrayList<>();
+                  for (ScheduleDao.CourseWithMeetings item : courses) {
+                    if (item == null || item.course == null) continue;
+                    rows.add(
+                        new CourseRowModel(
+                            item.course.id,
+                            item.course.name,
+                            item.course.color,
+                            getString(
+                                R.string.settings_course_meeting_count,
+                                item.meetings == null ? 0 : item.meetings.size()),
+                            false,
+                            selectedCourseIds.contains(item.course.id),
+                            selectableCourseIds.contains(item.course.id)));
+                  }
+                  new CourseListRenderer()
+                      .render(
+                          courseList,
+                          rows,
+                          managingCourses,
+                          themeAccent(),
+                          new CourseListCallbacks() {
+                            @Override
+                            public void onCourseOpened(CourseRowModel row) {
+                              open(PAGE_COURSE, timetableId, row.id);
+                            }
+
+                            @Override
+                            public void onCourseSelected(CourseRowModel row) {
+                              toggleCourseSelection(row.id);
+                            }
+
+                            @Override
+                            public void onCourseDeleted(CourseRowModel row) {
+                              for (ScheduleDao.CourseWithMeetings item : courses) {
+                                if (item != null
+                                    && item.course != null
+                                    && item.course.id == row.id) {
+                                  confirmDeleteCourse(item.course);
+                                  return;
+                                }
+                              }
+                            }
+                          });
                   if (courses.isEmpty()) {
                     LinearLayout empty = card();
                     ImageView emptyIcon = new ImageView(this);
@@ -844,74 +893,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     TextView emptyText =
                         text(getString(R.string.settings_course_empty), 14, R.color.settings_muted);
                     empty.addView(emptyText, spaced(8));
-                    content.addView(empty, spaced());
-                  }
-                  for (ScheduleDao.CourseWithMeetings item : courses) {
-                    LinearLayout row = card();
-                    content.addView(row, spaced());
-                    LinearLayout heading = new LinearLayout(this);
-                    heading.setGravity(Gravity.CENTER_VERTICAL);
-                    CheckBox select = new CheckBox(this);
-                    select.setButtonTintList(
-                        android.content.res.ColorStateList.valueOf(themeAccent()));
-                    select.setBackgroundColor(Color.TRANSPARENT);
-                    select.setPadding(0, 0, 0, 0);
-                    select.setVisibility(managingCourses ? View.VISIBLE : View.GONE);
-                    select.setChecked(selectedCourseIds.contains(item.course.id));
-                    heading.addView(select, new LinearLayout.LayoutParams(dp(40), dp(44)));
-                    ImageView courseIcon = new ImageView(this);
-                    courseIcon.setImageResource(R.drawable.ic_school);
-                    courseIcon.setColorFilter(Color.BLACK);
-                    courseIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
-                    courseIcon.setBackgroundResource(R.drawable.bg_settings_icon_blue);
-                    heading.addView(courseIcon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-                    View swatch = new View(this);
-                    swatch.setBackground(colorDrawable(item.course.color));
-                    LinearLayout.LayoutParams swatchParams =
-                        new LinearLayout.LayoutParams(dp(12), dp(12));
-                    swatchParams.setMargins(dp(8), 0, dp(8), 0);
-                    heading.addView(swatch, swatchParams);
-                    TextView name = text(item.course.name, 17, R.color.settings_text);
-                    name.setTypeface(null, android.graphics.Typeface.BOLD);
-                    name.setSingleLine(true);
-                    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
-                    nameParams.setMargins(dp(10), 0, 0, 0);
-                    heading.addView(name, nameParams);
-                    row.addView(heading);
-                    TextView detail =
-                        text(
-                            getString(
-                                R.string.settings_course_meeting_count,
-                                item.meetings == null ? 0 : item.meetings.size()),
-                            13,
-                            R.color.settings_muted);
-                    row.addView(detail, spaced(4));
-                    LinearLayout controls = new LinearLayout(this);
-                    controls.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-                    heading.addView(controls, new LinearLayout.LayoutParams(-2, -2));
-                    ImageButton edit = new ImageButton(this);
-                    edit.setImageResource(R.drawable.ic_edit);
-                    edit.setContentDescription(getString(R.string.settings_course_edit_action));
-                    edit.setBackgroundColor(Color.TRANSPARENT);
-                    edit.setPadding(dp(10), dp(10), dp(10), dp(10));
-                    edit.setVisibility(managingCourses ? View.GONE : View.VISIBLE);
-                    controls.addView(edit, new LinearLayout.LayoutParams(dp(44), dp(44)));
-                    edit.setOnClickListener(v -> open(PAGE_COURSE, timetableId, item.course.id));
-                    ImageButton delete = new ImageButton(this);
-                    delete.setImageResource(R.drawable.ic_delete);
-                    delete.setContentDescription(getString(R.string.settings_course_delete_action));
-                    delete.setBackgroundColor(Color.TRANSPARENT);
-                    delete.setPadding(dp(10), dp(10), dp(10), dp(10));
-                    delete.setVisibility(managingCourses ? View.GONE : View.VISIBLE);
-                    controls.addView(delete, new LinearLayout.LayoutParams(dp(44), dp(44)));
-                    delete.setOnClickListener(v -> confirmDeleteCourse(item.course));
-                    select.setOnClickListener(v -> toggleCourseSelection(item.course.id));
-                    row.setOnClickListener(
-                        v -> {
-                          if (managingCourses) toggleCourseSelection(item.course.id);
-                          else open(PAGE_COURSE, timetableId, item.course.id);
-                        });
+                    courseList.addView(empty, spaced());
                   }
                 });
           } catch (RuntimeException error) {
@@ -1721,6 +1703,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             .create());
   }
 
+  @SuppressLint("UseCompatLoadingForDrawables")
   private Spinner addInlineSpinner(
       LinearLayout parent, int label, int iconRes, List<String> values, int selection) {
     LinearLayout row = new LinearLayout(this);
@@ -1809,6 +1792,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     return chip;
   }
 
+  @SuppressLint("UseCompatLoadingForDrawables")
   private Spinner addSpinner(LinearLayout parent, int label, List<String> values, int selection) {
     TextView caption = text(getString(label), 13, R.color.settings_muted);
     parent.addView(caption, spaced(5));
@@ -1985,7 +1969,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             boolean checked =
                 checkedId == odd.getId()
                     ? (i % 2 == 0)
-                    : checkedId == even.getId() ? (i % 2 == 1) : true;
+                    : checkedId != even.getId() || (i % 2 == 1);
             if (checked) selected.add(i + 1);
             boxes[i].setChecked(checked);
           }
@@ -2299,7 +2283,6 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private static final class ColorPickerView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float[] hsv = new float[] {210f, 0.75f, 1f};
-    private float hueHeight;
     private ColorChangedListener listener;
 
     ColorPickerView(android.content.Context context, String initial) {
@@ -2311,13 +2294,14 @@ public final class TimetableManagerActivity extends AppCompatActivity {
       setFocusable(true);
     }
 
+    @SuppressLint("DrawAllocation")
     @Override
-    protected void onDraw(Canvas canvas) {
+    protected void onDraw(@NonNull Canvas canvas) {
       super.onDraw(canvas);
       float width = getWidth();
       float height = getHeight();
       float squareHeight = Math.max(dp(150), height - dp(46));
-      hueHeight = squareHeight + dp(16);
+      float hueHeight = squareHeight + dp(16);
       paint.setShader(
           new LinearGradient(
               0,
@@ -2360,6 +2344,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
       paint.setStyle(Paint.Style.FILL);
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(android.view.MotionEvent event) {
       if (event.getAction() != android.view.MotionEvent.ACTION_DOWN
@@ -2394,7 +2379,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     }
   }
 
-  private final class MeetingForm {
+  private static final class MeetingForm {
     final LinearLayout box;
     Spinner day, mode, startPeriod, endPeriod;
     EditText weeks, teacher, location, remarks;

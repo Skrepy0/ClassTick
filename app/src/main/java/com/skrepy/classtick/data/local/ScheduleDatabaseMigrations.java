@@ -104,20 +104,13 @@ public final class ScheduleDatabaseMigrations {
             values.put("createdAt", now);
             values.put("updatedAt", now);
             builtInId = database.insert("timetable_preset", 0, values);
-            for (int number = 1; number <= 12; number++) {
-              int startMinutes = 8 * 60 + (number - 1) * 50;
-              int endMinutes = startMinutes + 45;
+            for (int index = 0; index < BuiltInPeriodDefinitions.PERIOD_TIMES.size(); index++) {
+              String[] range = BuiltInPeriodDefinitions.PERIOD_TIMES.get(index).split("–", -1);
               ContentValues period = new ContentValues();
               period.put("presetId", builtInId);
-              period.put("number", number);
-              period.put(
-                  "startTime",
-                  String.format(
-                      java.util.Locale.ROOT, "%02d:%02d", startMinutes / 60, startMinutes % 60));
-              period.put(
-                  "endTime",
-                  String.format(
-                      java.util.Locale.ROOT, "%02d:%02d", endMinutes / 60, endMinutes % 60));
+              period.put("number", index + 1);
+              period.put("startTime", range[0]);
+              period.put("endTime", range[1]);
               database.insert("timetable_preset_period", 0, period);
             }
           } else {
@@ -129,6 +122,10 @@ public final class ScheduleDatabaseMigrations {
           }
         }
       };
+
+  static List<String> builtInPeriodTimesForMigration() {
+    return BuiltInPeriodDefinitions.PERIOD_TIMES;
+  }
 
   private static void normalizePresetNames(SupportSQLiteDatabase database) {
     Set<String> usedNames = new HashSet<>();

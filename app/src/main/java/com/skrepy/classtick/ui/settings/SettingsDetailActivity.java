@@ -40,6 +40,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.skrepy.classtick.R;
+import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.ScheduleDatabase;
 import com.skrepy.classtick.data.local.TimetablePresetEntity;
@@ -68,20 +69,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   static final String PAGE_PERIODS = "periods";
   private static final int REQUEST_IMPORT_JSON = 4101;
   private static final int REQUEST_BACKGROUND_IMAGE = 4102;
-  private static final String[] DEFAULT_PERIOD_TIMES = {
-    "08:00–08:45",
-    "08:55–09:40",
-    "10:00–10:45",
-    "10:55–11:40",
-    "14:30–15:15",
-    "15:15–16:00",
-    "16:10–16:55",
-    "16:55–17:40",
-    "19:00–19:45",
-    "19:55–20:40",
-    "20:50–21:35",
-    "21:35–22:20"
-  };
   private SchedulePreferencesStore preferencesStore;
   private TimetablePresetRepository presetRepository;
   private TimetableJsonImportRepository jsonImportRepository;
@@ -1747,8 +1734,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     if (number <= 0) {
       return null;
     }
-    if (number <= DEFAULT_PERIOD_TIMES.length) {
-      return DEFAULT_PERIOD_TIMES[number - 1].split("–", -1);
+    if (number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size()) {
+      return BuiltInPeriodDefinitions.PERIOD_TIMES.get(number - 1).split("–", -1);
     }
     String[] previous = defaultPeriodRange(number - 1);
     if (previous == null) {

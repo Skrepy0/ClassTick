@@ -19,21 +19,6 @@ import androidx.room.RoomDatabase;
     version = 3,
     exportSchema = false)
 public abstract class ScheduleDatabase extends RoomDatabase {
-  private static final String[] DEFAULT_PERIOD_TIMES = {
-    "08:00–08:45",
-    "08:55–09:40",
-    "10:00–10:45",
-    "10:55–11:40",
-    "14:30–15:15",
-    "15:15–16:00",
-    "16:10–16:55",
-    "16:55–17:40",
-    "19:00–19:45",
-    "19:55–20:40",
-    "20:50–21:35",
-    "21:35–22:20"
-  };
-
   private static volatile ScheduleDatabase instance;
 
   public abstract ScheduleDao scheduleDao();
@@ -64,8 +49,13 @@ public abstract class ScheduleDatabase extends RoomDatabase {
                           try (Cursor cursor = database.query("SELECT last_insert_rowid()", null)) {
                             presetId = cursor.moveToFirst() ? cursor.getLong(0) : 1L;
                           }
-                          for (int number = 1; number <= DEFAULT_PERIOD_TIMES.length; number++) {
-                            String[] range = DEFAULT_PERIOD_TIMES[number - 1].split("–", -1);
+                          for (int number = 1;
+                              number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size();
+                              number++) {
+                            String[] range =
+                                BuiltInPeriodDefinitions.PERIOD_TIMES
+                                    .get(number - 1)
+                                    .split("–", -1);
                             database.execSQL(
                                 "INSERT INTO timetable_preset_period "
                                     + "(presetId,number,startTime,endTime) VALUES (?,?,?,?)",

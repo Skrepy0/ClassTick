@@ -1,6 +1,7 @@
 package com.skrepy.classtick.data.home;
 
 import androidx.annotation.Nullable;
+import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.PeriodEntity;
 import com.skrepy.classtick.data.local.ScheduleDao;
@@ -15,21 +16,6 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class TimetableHomeRepository {
-  private static final String[] BUILT_IN_PERIOD_TIMES = {
-    "08:00–08:45",
-    "08:55–09:40",
-    "10:00–10:45",
-    "10:55–11:40",
-    "14:30–15:15",
-    "15:15–16:00",
-    "16:10–16:55",
-    "16:55–17:40",
-    "19:00–19:45",
-    "19:55–20:40",
-    "20:50–21:35",
-    "21:35–22:20"
-  };
-
   @FunctionalInterface
   public interface Creator {
     long createTimetable(String name, String startDate, int totalWeeks);
@@ -219,9 +205,10 @@ public final class TimetableHomeRepository {
   }
 
   private static List<TimetablePresetPeriodEntity> builtInPeriods(long presetId) {
-    List<TimetablePresetPeriodEntity> result = new ArrayList<>(BUILT_IN_PERIOD_TIMES.length);
-    for (int index = 0; index < BUILT_IN_PERIOD_TIMES.length; index++) {
-      String[] range = BUILT_IN_PERIOD_TIMES[index].split("–", -1);
+    List<TimetablePresetPeriodEntity> result =
+        new ArrayList<>(BuiltInPeriodDefinitions.PERIOD_TIMES.size());
+    for (int index = 0; index < BuiltInPeriodDefinitions.PERIOD_TIMES.size(); index++) {
+      String[] range = BuiltInPeriodDefinitions.PERIOD_TIMES.get(index).split("–", -1);
       result.add(new TimetablePresetPeriodEntity(0L, presetId, index + 1, range[0], range[1]));
     }
     return result;

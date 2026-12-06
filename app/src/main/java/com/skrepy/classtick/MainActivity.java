@@ -41,6 +41,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.card.MaterialCardView;
 import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
+import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
@@ -67,20 +68,6 @@ public class MainActivity extends AppCompatActivity {
   private static final int ENTRY_HEIGHT_INSET_DP = 2;
   private static final float ENTRY_TITLE_TEXT_SIZE_SP = 11f;
   private static final float ENTRY_DETAIL_TEXT_SIZE_SP = 9f;
-  private static final String[] DEFAULT_PERIOD_TIMES = {
-    "08:00–08:45",
-    "08:55–09:40",
-    "10:00–10:45",
-    "10:55–11:40",
-    "14:30–15:15",
-    "15:15–16:00",
-    "16:10–16:55",
-    "16:55–17:40",
-    "19:00–19:45",
-    "19:55–20:40",
-    "20:50–21:35",
-    "21:35–22:20"
-  };
   private static final int[] DAY_NAME_IDS = {
     R.string.home_day_1,
     R.string.home_day_2,
@@ -1349,7 +1336,10 @@ public class MainActivity extends AppCompatActivity {
 
   private int findPeriodCount(
       List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
-    int maxPeriod = presetPeriods.isEmpty() ? DEFAULT_PERIOD_TIMES.length : presetPeriods.size();
+    int maxPeriod =
+        presetPeriods.isEmpty()
+            ? BuiltInPeriodDefinitions.PERIOD_TIMES.size()
+            : presetPeriods.size();
     for (List<ScheduleEntry> entries : days) {
       for (ScheduleEntry entry : entries) {
         if (entry.endPeriod != null) {
@@ -1380,8 +1370,8 @@ public class MainActivity extends AppCompatActivity {
       List<List<ScheduleEntry>> days, List<TimetablePresetPeriodEntity> presetPeriods) {
     Map<Integer, String> periodTimes = new HashMap<>();
     if (presetPeriods.isEmpty()) {
-      for (int period = 1; period <= DEFAULT_PERIOD_TIMES.length; period++) {
-        periodTimes.put(period, DEFAULT_PERIOD_TIMES[period - 1]);
+      for (int period = 1; period <= BuiltInPeriodDefinitions.PERIOD_TIMES.size(); period++) {
+        periodTimes.put(period, BuiltInPeriodDefinitions.PERIOD_TIMES.get(period - 1));
       }
     } else {
       for (TimetablePresetPeriodEntity period : presetPeriods) {

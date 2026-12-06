@@ -222,8 +222,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
               if (focused != null && !isFinishing())
                 focused.postDelayed(
                     () -> {
-                      if (!isFinishing() && !isDestroyed())
-                        ensureFocusedInputVisible(focused);
+                      if (!isFinishing() && !isDestroyed()) ensureFocusedInputVisible(focused);
                     },
                     delay);
             });
@@ -506,7 +505,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   Set<Long> timetableIds = new HashSet<>();
                   for (TimetableEntity row : rows) timetableIds.add(row.id);
                   Set<Long> protectedIds = new HashSet<>();
@@ -602,7 +602,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   showError(error);
                 });
           }
@@ -662,14 +663,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   renderTimetableSettings();
                 });
           } catch (RuntimeException error) {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   showError(error);
                 });
           }
@@ -822,7 +825,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   Set<Long> courseIds = new HashSet<>();
                   for (ScheduleDao.CourseWithMeetings item : courses) {
                     if (item != null && item.course != null) courseIds.add(item.course.id);
@@ -914,7 +918,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   showError(error);
                 });
           }
@@ -938,14 +943,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   renderCourseEditor(loaded);
                 });
           } catch (RuntimeException error) {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   showError(error);
                 });
           }
@@ -1070,7 +1077,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   meetingContainer = new LinearLayout(this);
                   meetingContainer.setOrientation(LinearLayout.VERTICAL);
                   content.addView(meetingContainer, new LinearLayout.LayoutParams(-1, -2));
@@ -1088,7 +1096,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             postUi(
                 generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed())
+                    return;
                   showError(error);
                 });
           }

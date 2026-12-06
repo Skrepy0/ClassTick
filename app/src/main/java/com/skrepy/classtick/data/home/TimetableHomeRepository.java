@@ -1,5 +1,6 @@
 package com.skrepy.classtick.data.home;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
@@ -48,8 +49,7 @@ public final class TimetableHomeRepository {
       @Nullable Long preferredTimetableId, int requestedWeek, boolean includeAllWeeks) {
     TimetableEntity timetable = findUsableTimetable(preferredTimetableId);
     boolean replacedPreferredTimetable =
-        timetable != null
-            && (preferredTimetableId == null || timetable.id != preferredTimetableId.longValue());
+        didReplacePreferredTimetable(preferredTimetableId, timetable);
     if (timetable == null) {
       return new TimetableHomeSnapshot(
           null, 1, new ArrayList<>(), new ArrayList<>(), replacedPreferredTimetable);
@@ -91,6 +91,14 @@ public final class TimetableHomeRepository {
         timetable, weekNumber, entries, presetPeriods, replacedPreferredTimetable);
   }
 
+  static boolean didReplacePreferredTimetable(
+      @Nullable Long preferredTimetableId, @Nullable TimetableEntity timetable) {
+    if (timetable == null) {
+      return false;
+    }
+    return preferredTimetableId == null || !preferredTimetableId.equals(timetable.id);
+  }
+
   private static String buildVisualEntryKey(ScheduleEntry entry) {
     return entry.courseId
         + "|"
@@ -98,19 +106,19 @@ public final class TimetableHomeRepository {
         + "|"
         + entry.timeMode
         + "|"
-        + String.valueOf(entry.startPeriod)
+        + entry.startPeriod
         + "|"
-        + String.valueOf(entry.endPeriod)
+        + entry.endPeriod
         + "|"
-        + String.valueOf(entry.startTime)
+        + entry.startTime
         + "|"
-        + String.valueOf(entry.endTime)
+        + entry.endTime
         + "|"
-        + String.valueOf(entry.teacher)
+        + entry.teacher
         + "|"
-        + String.valueOf(entry.location)
+        + entry.location
         + "|"
-        + String.valueOf(entry.remarks);
+        + entry.remarks;
   }
 
   public long createTimetable(String name, String startDate, int totalWeeks) {
@@ -292,7 +300,7 @@ public final class TimetableHomeRepository {
         displayTime);
   }
 
-  @Nullable
+  @NonNull
   private static String buildPeriodLabel(
       int startNumber, int endNumber, @Nullable PeriodEntity start, @Nullable PeriodEntity end) {
     if (start != null && end != null && start.label != null && end.label != null) {

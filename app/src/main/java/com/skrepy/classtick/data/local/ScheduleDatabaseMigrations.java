@@ -2,6 +2,7 @@ package com.skrepy.classtick.data.local;
 
 import android.content.ContentValues;
 import android.database.Cursor;
+import androidx.annotation.NonNull;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public final class ScheduleDatabaseMigrations {
   public static final Migration MIGRATION_2_3 =
       new Migration(2, 3) {
         @Override
-        public void migrate(SupportSQLiteDatabase database) {
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
           normalizePresetNames(database);
           database.execSQL("DROP INDEX IF EXISTS `index_timetable_preset_name`");
           database.execSQL(

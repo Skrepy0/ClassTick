@@ -56,8 +56,7 @@ public final class KeyboardVisibilityHelper {
   }
 
   private void schedule(View focused) {
-    long[] delays =
-        KeyboardVisibilityPolicy.retryDelays(needsScroll(focused), imeBottomInset > 0);
+    long[] delays = KeyboardVisibilityPolicy.retryDelays(needsScroll(focused), imeBottomInset > 0);
     for (long delay : delays) {
       postTask.accept(delay);
     }

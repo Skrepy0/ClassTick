@@ -66,9 +66,9 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   public static final String EXTRA_COURSE_ID = "managed_course_id";
   public static final String PAGE_LIST = "list";
   private static final String PAGE_SETTINGS = "settings";
-  private static final String PAGE_COURSES = "courses";
+  static final String PAGE_COURSES = "courses";
   public static final String PAGE_COURSE = "course";
-  private static final String PAGE_MEETINGS = "meetings";
+  static final String PAGE_MEETINGS = "meetings";
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private TimetableManagementRepository repository;
   private ScheduleDao dao;
@@ -386,7 +386,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
       firstResume = false;
       return;
     }
-    if (PAGE_LIST.equals(page) || PAGE_COURSES.equals(page)) {
+    if (TimetableManagerDisplay.shouldReloadOnResume(page)) {
       preferences.readActiveTimetableId(
           new SchedulePreferencesStore.ActiveTimetableCallback() {
             @Override
@@ -534,12 +534,18 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     labels.addView(name);
                     TextView summary =
                         text(
-                            getString(
-                                R.string.settings_course_timetable_current_summary,
-                                row.name,
-                                row.totalWeeks),
+                            row.id == activeTimetableId
+                                ? getString(
+                                    R.string.settings_course_timetable_active_summary,
+                                    row.totalWeeks)
+                                : getString(
+                                    R.string.settings_course_timetable_current_summary,
+                                    row.name,
+                                    row.totalWeeks),
                             13,
-                            R.color.settings_muted);
+                            row.id == activeTimetableId
+                                ? R.color.settings_accent
+                                : R.color.settings_muted);
                     summary.setSingleLine(true);
                     summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     labels.addView(summary);
@@ -988,7 +994,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         text(
             getString(
                 R.string.settings_course_meeting_count,
-                loaded == null || loaded.meetings == null ? 0 : loaded.meetings.size()),
+                TimetableManagerDisplay.meetingCount(
+                    courseId == 0, loaded == null ? null : loaded.meetings)),
             13,
             R.color.settings_muted);
     meetingText.addView(meetingSummary);
@@ -1437,8 +1444,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
       return;
     }
     new AlertDialog.Builder(this)
-        .setTitle(R.string.settings_timetable_delete_batch_title)
-        .setMessage(getString(R.string.settings_timetable_delete_batch_message, ids.size()))
+        .setTitle(R.string.settings_course_timetable_delete_batch_title)
+        .setMessage(getString(R.string.settings_course_timetable_delete_batch_message, ids.size()))
         .setNegativeButton(R.string.settings_timetable_cancel, null)
         .setPositiveButton(
             R.string.settings_timetable_delete_action,

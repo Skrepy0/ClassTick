@@ -75,8 +75,11 @@
     <string name="settings_course_timetable_summary">View the active timetable and management options</string>
     <string name="settings_course_timetable_switch">Switch timetable</string>
     <string name="settings_course_timetable_current_summary">%1$s · %2$d weeks</string>
+    <string name="settings_course_timetable_active_summary">Active · %1$d weeks</string>
     <string name="settings_course_timetable_delete_title">Delete timetable?</string>
     <string name="settings_course_timetable_delete_message">Delete “%1$s” and its courses? This cannot be undone.</string>
+    <string name="settings_course_timetable_delete_batch_title">Delete selected timetables?</string>
+    <string name="settings_course_timetable_delete_batch_message">Delete %1$d selected timetables? This cannot be undone.</string>
     <string name="settings_structure">Schedule cycle and periods</string>
     <string name="settings_structure_summary">Start date, weeks, and period times</string>
     <string name="settings_data_management">Data management</string>

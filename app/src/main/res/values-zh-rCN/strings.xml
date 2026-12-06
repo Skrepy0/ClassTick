@@ -75,8 +75,11 @@
     <string name="settings_course_timetable_summary">查看当前课表以及管理入口</string>
     <string name="settings_course_timetable_switch">切换课表</string>
     <string name="settings_course_timetable_current_summary">%1$s · 共 %2$d 周</string>
+    <string name="settings_course_timetable_active_summary">当前使用 · 共 %1$d 周</string>
     <string name="settings_course_timetable_delete_title">删除课程表？</string>
     <string name="settings_course_timetable_delete_message">确定删除“%1$s”及其中的课程吗？删除后无法恢复。</string>
+    <string name="settings_course_timetable_delete_batch_title">删除所选课程表？</string>
+    <string name="settings_course_timetable_delete_batch_message">确定删除已选择的 %1$d 个课程表吗？删除后无法恢复。</string>
     <string name="settings_structure">课表周期与节次</string>
     <string name="settings_structure_summary">开始日期、周数和节次时间</string>
     <string name="settings_data_management">数据管理</string>

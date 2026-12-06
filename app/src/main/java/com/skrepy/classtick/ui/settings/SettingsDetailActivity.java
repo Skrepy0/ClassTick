@@ -1775,6 +1775,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     group.addView(system);
     group.addView(chinese);
     group.addView(english);
+    final boolean[] bindingLanguage = {true};
     group.setOnCheckedChangeListener(
         (radioGroup, checkedId) -> {
           String mode =
@@ -1783,19 +1784,25 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                   : checkedId == english.getId()
                       ? SchedulePreferences.LOCALE_EN
                       : SchedulePreferences.LOCALE_SYSTEM;
+          if (!shouldApplyLanguageSelection(currentLocaleMode(), mode, bindingLanguage[0])) {
+            return;
+          }
           preferencesStore.writeLocaleModeAndWait(mode);
+          getWindow().setWindowAnimations(0);
           AppCompatDelegate.setApplicationLocales(
               SchedulePreferences.LOCALE_ZH_CN.equals(mode)
                   ? LocaleListCompat.forLanguageTags("zh-CN")
                   : SchedulePreferences.LOCALE_EN.equals(mode)
                       ? LocaleListCompat.forLanguageTags("en")
                       : LocaleListCompat.getEmptyLocaleList());
+          overridePendingTransition(0, 0);
         });
     target.addView(group);
     String mode = currentLocaleMode();
     if (SchedulePreferences.LOCALE_ZH_CN.equals(mode)) chinese.setChecked(true);
     else if (SchedulePreferences.LOCALE_EN.equals(mode)) english.setChecked(true);
     else system.setChecked(true);
+    bindingLanguage[0] = false;
   }
 
   private RadioButton radioButton(int textRes) {
@@ -1811,6 +1818,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     params.setMargins(0, 0, 0, dp(8));
     button.setLayoutParams(params);
     return button;
+  }
+
+  static boolean shouldApplyLanguageSelection(
+      String currentMode, String selectedMode, boolean binding) {
+    return !binding && selectedMode != null && !selectedMode.equals(currentMode);
   }
 
   private String currentLocaleMode() {

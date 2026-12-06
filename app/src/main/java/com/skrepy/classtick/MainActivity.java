@@ -542,10 +542,20 @@ public class MainActivity extends AppCompatActivity {
     return Math.max(daysContainer.getWidth(), dp(240));
   }
 
+  static boolean shouldAnimateWeekGrid(int direction) {
+    return direction != 0;
+  }
+
   private void animateWeekGrid(int direction) {
     daysContainer.animate().cancel();
+    if (!shouldAnimateWeekGrid(direction)) {
+      daysContainer.setAlpha(1f);
+      daysContainer.setTranslationX(0f);
+      weekTransitionRunning = false;
+      return;
+    }
     float distance = weekGridDistance();
-    if (direction != 0 && daysContainer.getChildCount() >= 2) {
+    if (daysContainer.getChildCount() >= 2) {
       View previousGrid = daysContainer.getChildAt(0);
       View nextGrid = daysContainer.getChildAt(1);
       nextGrid.setTranslationX(direction * distance);
@@ -810,8 +820,10 @@ public class MainActivity extends AppCompatActivity {
 
   private void addGridLines(FrameLayout body, int rowCount) {
     int lineColor =
-        com.google.android.material.color.MaterialColors.getColor(
-            this, com.google.android.material.R.attr.colorOutlineVariant, Color.LTGRAY);
+        ColorUtils.blendARGB(
+            ContextCompat.getColor(this, R.color.settings_background),
+            ContextCompat.getColor(this, R.color.settings_muted),
+            0.35f);
     for (int row = 0; row <= rowCount; row++) {
       View line = new View(this);
       line.setBackgroundColor(lineColor);
@@ -1044,8 +1056,10 @@ public class MainActivity extends AppCompatActivity {
     dialog.setContentView(sheet);
     dialog.setOnShowListener(
         ignored -> {
-          FrameLayout bottomSheet =
-              dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+          int bottomSheetId =
+              getResources()
+                  .getIdentifier("design_bottom_sheet", "id", "com.google.android.material");
+          FrameLayout bottomSheet = bottomSheetId == 0 ? null : dialog.findViewById(bottomSheetId);
           if (bottomSheet != null) {
             BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
             behavior.setSkipCollapsed(true);
@@ -1527,15 +1541,14 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private int parseCourseColor(String color) {
+    int fallback = ContextCompat.getColor(this, R.color.settings_accent);
     if (color == null) {
-      return com.google.android.material.color.MaterialColors.getColor(
-          this, com.google.android.material.R.attr.colorPrimary, Color.GRAY);
+      return fallback;
     }
     try {
       return Color.parseColor(color);
     } catch (IllegalArgumentException error) {
-      return com.google.android.material.color.MaterialColors.getColor(
-          this, com.google.android.material.R.attr.colorPrimary, Color.GRAY);
+      return fallback;
     }
   }
 

@@ -154,7 +154,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     getWindow().setStatusBarColor(getColor(R.color.settings_background));
     getWindow().setNavigationBarColor(getColor(R.color.settings_background));
-    int[] base = {
+    final int[] base = {
       root.getPaddingLeft(), root.getPaddingTop(), root.getPaddingRight(), root.getPaddingBottom()
     };
     ViewCompat.setOnApplyWindowInsetsListener(
@@ -164,10 +164,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
           editorImeBottomInset = ime.bottom;
           view.setPadding(base[0], base[1] + bars.top, base[2], base[3] + bars.bottom);
-          keyboardVisibilityHelper.onImeInsetChanged(ime.bottom);
+          if (keyboardVisibilityHelper != null)
+            keyboardVisibilityHelper.onImeInsetChanged(ime.bottom);
           return insets;
         });
-    ViewCompat.requestApplyInsets(rootContainer);
     LinearLayout toolbar = new LinearLayout(this);
     toolbar.setGravity(Gravity.CENTER_VERTICAL);
     toolbar.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -219,8 +219,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             contentBasePadding[3],
             delay -> {
               View focused = rootContainer.findFocus();
-              if (focused != null)
-                focused.postDelayed(() -> ensureFocusedInputVisible(focused), delay);
+              if (focused != null && !isFinishing())
+                focused.postDelayed(
+                    () -> {
+                      if (!isFinishing() && !isDestroyed())
+                        ensureFocusedInputVisible(focused);
+                    },
+                    delay);
             });
     keyboardVisibilityHelper.attachFocusListener();
     ViewCompat.requestApplyInsets(rootContainer);
@@ -254,11 +259,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     dao = ScheduleDatabase.getInstance(this).scheduleDao();
     repository = new TimetableManagementRepository(dao);
     preferences = new SchedulePreferencesStore(this);
+    final int generation = uiCallbackGuard.nextGeneration();
     preferences.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   themeColor = parseThemeColor(settings.themeColor);
                   applyThemeColor();
@@ -272,9 +279,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         new SchedulePreferencesStore.ActiveTimetableCallback() {
           @Override
           public void onLoaded(Long id) {
-            activeTimetableId = id == null ? -1 : id;
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
+                  activeTimetableId = id == null ? -1 : id;
                   if (createOnLaunch) {
                     createOnLaunch = false;
                     createTimetable();
@@ -286,7 +294,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
           @Override
           public void onError(Throwable error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   if (createOnLaunch) {
                     createOnLaunch = false;
@@ -296,6 +305,14 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                   }
                 });
           }
+        });
+  }
+
+  private void postUi(int generation, Runnable action) {
+    runOnUiThread(
+        () -> {
+          if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+          action.run();
         });
   }
 
@@ -379,11 +396,13 @@ public final class TimetableManagerActivity extends AppCompatActivity {
       return;
     }
     if (TimetableManagerDisplay.shouldReloadOnResume(page)) {
+      final int generation = uiCallbackGuard.nextGeneration();
       preferences.readActiveTimetableId(
           new SchedulePreferencesStore.ActiveTimetableCallback() {
             @Override
             public void onLoaded(Long id) {
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     activeTimetableId = id == null ? -1 : id;
                     if (!isFinishing()) loadPage();
@@ -392,7 +411,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
             @Override
             public void onError(Throwable error) {
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     if (!isFinishing()) loadPage();
                   });
@@ -478,14 +498,15 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courseFab.setContentDescription(getString(R.string.settings_course_timetable_add));
     courseFab.setOnClickListener(v -> createTimetable());
     if (managingTimetables) showManagementHeader(false);
-    int generation = pageGeneration;
+    final int generation = pageGeneration;
     executor.execute(
         () -> {
           try {
             List<TimetableEntity> rows = repository.listTimetables();
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   Set<Long> timetableIds = new HashSet<>();
                   for (TimetableEntity row : rows) timetableIds.add(row.id);
                   Set<Long> protectedIds = new HashSet<>();
@@ -578,9 +599,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                   }
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   showError(error);
                 });
           }
@@ -588,20 +610,22 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void createTimetable() {
+    final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
         () -> {
           try {
             String name = nextTimetableName();
             long id = repository.createTimetable(name);
             preferences.writeActiveTimetableId(id);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   activeTimetableId = id;
                   open(PAGE_SETTINGS, id, 0);
                   if (returnToHomeAfterCreate) finish();
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(() -> showError(error));
+            postUi(generation, () -> showError(error));
           }
         });
   }
@@ -628,22 +652,24 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     title.setText(R.string.settings_timetable_edit);
     action.setText(R.string.settings_timetable_save);
     action.setOnClickListener(v -> saveTimetable());
-    int generation = pageGeneration;
+    final int generation = pageGeneration;
     executor.execute(
         () -> {
           try {
             timetable = repository.getTimetable(timetableId);
             presets = dao.findAllPresets();
             presetPeriods = dao.findPresetPeriods(timetable.presetId);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   renderTimetableSettings();
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   showError(error);
                 });
           }
@@ -736,6 +762,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private void saveTimetable() {
     if (savingChanges) return;
+    final int generation = pageGeneration;
     try {
       long preset = selectedPresetId == 0 ? timetable.presetId : selectedPresetId;
       String name = timetableName.getText().toString();
@@ -748,13 +775,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           () -> {
             try {
               repository.updateTimetable(timetableId, name, description, date, preset);
-              runOnUiThread(
+              if (!uiCallbackGuard.accepts(generation)) return;
+              postUi(
+                  generation,
                   () -> {
                     dirtyState.markSaved();
                     finish();
                   });
             } catch (RuntimeException error) {
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     savingChanges = false;
                     action.setEnabled(true);
@@ -783,15 +813,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courseFab.setContentDescription(getString(R.string.settings_course_add_title));
     courseFab.setOnClickListener(v -> open(PAGE_COURSE, timetableId, 0));
     if (managingCourses) showManagementHeader(true);
-    int generation = pageGeneration;
+    final int generation = pageGeneration;
     executor.execute(
         () -> {
           try {
             timetable = repository.getTimetable(timetableId);
             List<ScheduleDao.CourseWithMeetings> courses = repository.listCourses(timetableId);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   Set<Long> courseIds = new HashSet<>();
                   for (ScheduleDao.CourseWithMeetings item : courses) {
                     if (item != null && item.course != null) courseIds.add(item.course.id);
@@ -880,9 +911,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                   }
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   showError(error);
                 });
           }
@@ -895,7 +927,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     action.setText(R.string.settings_timetable_save);
     action.setOnClickListener(v -> saveCourse());
     courseFab.setVisibility(View.GONE);
-    int generation = pageGeneration;
+    final int generation = pageGeneration;
     executor.execute(
         () -> {
           try {
@@ -903,15 +935,17 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             presetPeriods = dao.findPresetPeriods(timetable.presetId);
             ScheduleDao.CourseWithMeetings loaded =
                 courseId == 0 ? null : repository.getCourse(courseId);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   renderCourseEditor(loaded);
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   showError(error);
                 });
           }
@@ -1026,16 +1060,17 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           addMeetingForm(null);
           dirtyState.markDirty();
         });
-    int generation = pageGeneration;
+    final int generation = pageGeneration;
     executor.execute(
         () -> {
           try {
             timetable = repository.getTimetable(timetableId);
             presetPeriods = dao.findPresetPeriods(timetable.presetId);
             ScheduleDao.CourseWithMeetings loaded = repository.getCourse(courseId);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   meetingContainer = new LinearLayout(this);
                   meetingContainer.setOrientation(LinearLayout.VERTICAL);
                   content.addView(meetingContainer, new LinearLayout.LayoutParams(-1, -2));
@@ -1050,9 +1085,10 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                   bindingPageValues = false;
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
-                  if (!uiCallbackGuard.accepts(generation) || isFinishing()) return;
+                  if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
                   showError(error);
                 });
           }
@@ -1239,6 +1275,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private void saveCourse() {
     if (savingChanges) return;
+    final int generation = pageGeneration;
     try {
       CourseEntity course = buildCourseFromFields();
       final boolean wasNewCourse = courseId == 0;
@@ -1273,7 +1310,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                 }
               }
               long savedId = repository.saveCourse(course, meetings, weeks, timetable.totalWeeks);
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     dirtyState.markSaved();
                     if (wasNewCourse || openMeetingsAfterSave) {
@@ -1285,7 +1323,8 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     }
                   });
             } catch (RuntimeException error) {
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     savingChanges = false;
                     action.setEnabled(true);
@@ -1336,6 +1375,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
 
   private void saveMeetings() {
     if (savingChanges) return;
+    final int generation = pageGeneration;
     try {
       List<CourseMeetingEntity> meetings = new ArrayList<>();
       List<List<Integer>> weeks = new ArrayList<>();
@@ -1380,13 +1420,15 @@ public final class TimetableManagerActivity extends AppCompatActivity {
             try {
               ScheduleDao.CourseWithMeetings existing = repository.getCourse(courseId);
               repository.saveCourse(existing.course, meetings, weeks, timetable.totalWeeks);
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     dirtyState.markSaved();
                     finish();
                   });
             } catch (RuntimeException error) {
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     savingChanges = false;
                     action.setEnabled(true);
@@ -1407,6 +1449,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void confirmDeleteTimetable(TimetableEntity timetable) {
+    final int generation = pageGeneration;
     if (!selectableTimetableIds.contains(timetable.id)) {
       showError(
           new IllegalArgumentException(getString(R.string.settings_timetable_delete_protected)));
@@ -1425,15 +1468,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                         repository.deleteTimetables(
                             java.util.Collections.singletonList(timetable.id), activeTimetableId);
                         selectedTimetableIds.remove(timetable.id);
-                        runOnUiThread(this::loadPage);
+                        postUi(generation, this::loadPage);
                       } catch (RuntimeException error) {
-                        runOnUiThread(() -> showError(error));
+                        postUi(generation, () -> showError(error));
                       }
                     }))
         .show();
   }
 
   private void confirmDeleteSelectedTimetables(List<Long> ids) {
+    final int generation = pageGeneration;
     if (!TimetableManagementSelection.canDeleteSelected(
         selectableTimetableIds, new HashSet<>(ids))) {
       showError(new IllegalArgumentException(getString(R.string.settings_timetable_no_selection)));
@@ -1451,15 +1495,16 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                       try {
                         repository.deleteTimetables(ids, activeTimetableId);
                         selectedTimetableIds.clear();
-                        runOnUiThread(this::loadPage);
+                        postUi(generation, this::loadPage);
                       } catch (RuntimeException error) {
-                        runOnUiThread(() -> showError(error));
+                        postUi(generation, () -> showError(error));
                       }
                     }))
         .show();
   }
 
   private void confirmDeleteCourse(CourseEntity course) {
+    final int generation = pageGeneration;
     new AlertDialog.Builder(this)
         .setTitle(R.string.settings_course_delete_title)
         .setMessage(getString(R.string.settings_course_delete_message, course.name))
@@ -1470,7 +1515,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                 executor.execute(
                     () -> {
                       dao.deleteCourse(course.id);
-                      runOnUiThread(this::loadPage);
+                      postUi(generation, this::loadPage);
                     }))
         .show();
   }
@@ -1481,6 +1526,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void confirmDeleteSelectedCourses(List<Long> ids) {
+    final int generation = pageGeneration;
     if (ids == null || ids.isEmpty()) {
       showError(new IllegalArgumentException(getString(R.string.settings_course_no_selection)));
       return;
@@ -1496,7 +1542,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     () -> {
                       for (Long id : ids) dao.deleteCourse(id);
                       selectedCourseIds.clear();
-                      runOnUiThread(this::loadPage);
+                      postUi(generation, this::loadPage);
                     }))
         .show();
   }

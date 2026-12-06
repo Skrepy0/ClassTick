@@ -163,8 +163,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             detailScrollContentBaseBottom,
             delay -> {
               View focused = root.findFocus();
-              if (focused != null)
-                focused.postDelayed(() -> ensureFocusedInputVisible(focused), delay);
+              if (focused != null && !isFinishing())
+                focused.postDelayed(
+                    () -> {
+                      if (!isFinishing() && !isDestroyed())
+                        ensureFocusedInputVisible(focused);
+                    },
+                    delay);
             });
     ViewCompat.setOnApplyWindowInsetsListener(
         root,
@@ -246,6 +251,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     }
   }
 
+  private void postUi(int generation, Runnable action) {
+    runOnUiThread(
+        () -> {
+          if (!uiCallbackGuard.accepts(generation) || isFinishing() || isDestroyed()) return;
+          action.run();
+        });
+  }
+
   private void handleBackNavigation() {
     if (savingChanges) return;
     if (!dirtyState.shouldConfirmBack()) {
@@ -268,6 +281,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   @Override
   protected void onResume() {
     super.onResume();
+    final int generation = uiCallbackGuard.nextGeneration();
     if (timetableListMode && !managingPresets && content != null) {
       renderPresetList();
     } else if (baseSettingsMode && periodCountView != null) {
@@ -275,7 +289,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           () -> {
             try {
               int count = presetRepository.loadPreset(presetId).periods.size();
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     if (periodCountView != null) {
                       periodCountView.setText(
@@ -283,7 +298,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                     }
                   });
             } catch (RuntimeException error) {
-              runOnUiThread(() -> showError(error.getMessage()));
+              postUi(generation, () -> showError(error.getMessage()));
             }
           });
     }
@@ -568,11 +583,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void loadInterfaceSettingsIntoControls() {
+    final int generation = uiCallbackGuard.nextGeneration();
     preferencesStore.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   bindingInterfaceSettings = true;
                   interfaceThemeColor =
@@ -608,11 +625,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void loadDetailThemeColor() {
+    final int generation = uiCallbackGuard.nextGeneration();
     preferencesStore.readInterfaceSettings(
         new SchedulePreferencesStore.InterfaceSettingsCallback() {
           @Override
           public void onLoaded(SchedulePreferencesStore.InterfaceSettings settings) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   interfaceThemeColor =
                       settings.themeColor == null ? "#806500" : settings.themeColor;
@@ -822,8 +841,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     custom.setText(R.string.settings_interface_custom_color);
     custom.setAllCaps(false);
     custom.setCornerRadius(dp(14));
-    custom.setTextColor(contrastColor(parseInterfaceColor()));
-    custom.setBackgroundTintList(ColorStateList.valueOf(themeSurfaceColor()));
+    custom.setTextColor(contrastColor(themeAccentColor()));
+    custom.setBackgroundTintList(ColorStateList.valueOf(themeAccentColor()));
     custom.setOnClickListener(
         view -> {
           if (dialogHolder[0] != null) {
@@ -961,6 +980,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
+    final int generation = uiCallbackGuard.nextGeneration();
     if (requestCode == REQUEST_BACKGROUND_IMAGE
         && resultCode == RESULT_OK
         && data != null
@@ -988,7 +1008,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
               // Keep the provider URI when the app cannot copy the selected image.
             }
             String finalStoredUri = storedUri;
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   interfaceBackgroundUri = finalStoredUri;
                   preferencesStore.writeBackgroundUri(interfaceBackgroundUri);
@@ -1010,9 +1031,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             String json = readText(uri);
             TimetableJsonImportRepository.ImportPreview preview = jsonImportRepository.parse(json);
             List<TimetablePresetEntity> presets = presetRepository.listPresets();
-            runOnUiThread(() -> showImportPreview(json, preview, presets));
+            postUi(generation, () -> showImportPreview(json, preview, presets));
           } catch (Exception error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () ->
                     showError(
                         getString(R.string.settings_data_import_failed)
@@ -1028,7 +1050,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         BufferedReader reader =
             new BufferedReader(
                 new InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8))) {
-      if (reader == null) throw new java.io.IOException("Unable to open file");
       String line;
       while ((line = reader.readLine()) != null) result.append(line).append('\n');
     }
@@ -1110,12 +1131,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void executeJsonImport(
       String json, TimetableJsonImportRepository.ImportPreview preview, long presetId) {
+    final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
         () -> {
           try {
             long timetableId = jsonImportRepository.importJson(json, presetId);
             preferencesStore.writeActiveTimetableId(timetableId);
-            runOnUiThread(
+            postUi(
+                generation,
                 () ->
                     new AlertDialog.Builder(this)
                         .setMessage(R.string.settings_data_import_success)
@@ -1123,7 +1146,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                         .setOnCancelListener(dialog -> finish())
                         .show());
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () ->
                     showError(
                         getString(R.string.settings_data_import_failed)
@@ -1181,7 +1205,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     errorText.setTextColor(getColor(R.color.settings_muted));
     errorText.setTextSize(14);
     content.addView(errorText, fullParams(4));
-    int generation = uiCallbackGuard.nextGeneration();
+    final int generation = uiCallbackGuard.nextGeneration();
     listLoadGeneration = generation;
     executor.execute(
         () -> {
@@ -1193,7 +1217,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
               periodCounts.add(presetRepository.loadPreset(preset.id).periods.size());
               if (presetRepository.isPresetReferenced(preset.id)) referencedIds.add(preset.id);
             }
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   if (uiCallbackGuard.accepts(generation)) {
                     referencedPresetIds = new HashSet<>(referencedIds);
@@ -1205,7 +1230,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                   }
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   if (uiCallbackGuard.accepts(generation))
                     showError(getString(R.string.settings_timetable_invalid));
@@ -1319,13 +1345,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void executeDeletePreset(long id) {
+    final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
         () -> {
           try {
             presetRepository.deletePreset(id);
-            runOnUiThread(this::renderPresetList);
+            postUi(generation, this::renderPresetList);
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   pendingListError = getString(R.string.settings_timetable_delete_protected);
                   renderPresetList();
@@ -1335,18 +1363,21 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void executeDeleteSelectedPresets(List<Long> ids) {
+    final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
         () -> {
           try {
             presetRepository.deletePresets(ids);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   selectedPresetIds.clear();
                   managingPresets = false;
                   renderPresetList();
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   pendingListError = getString(R.string.settings_timetable_delete_protected);
                   renderPresetList();
@@ -1356,19 +1387,21 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void createPreset() {
+    final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
         () -> {
           try {
             TimetablePresetEntity preset =
                 presetRepository.createPreset(nextPresetName(), 16, defaultPeriodDrafts());
-            runOnUiThread(() -> IntentBuilder.openEditor(this, preset.id));
+            postUi(generation, () -> IntentBuilder.openEditor(this, preset.id));
           } catch (RuntimeException error) {
-            runOnUiThread(() -> showError(error.getMessage()));
+            postUi(generation, () -> showError(error.getMessage()));
           }
         });
   }
 
   private void loadBasePage(long id) {
+    final int generation = uiCallbackGuard.nextGeneration();
     dirtyState.discard();
     bindingPageValues = true;
     title.setText(R.string.settings_timetable_base_title);
@@ -1383,9 +1416,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         () -> {
           try {
             TimetablePresetRepository.PresetSnapshot snapshot = presetRepository.loadPreset(id);
-            runOnUiThread(() -> renderBasePage(snapshot));
+            postUi(generation, () -> renderBasePage(snapshot));
           } catch (RuntimeException error) {
-            runOnUiThread(() -> showError(error.getMessage()));
+            postUi(generation, () -> showError(error.getMessage()));
           }
         });
   }
@@ -1437,6 +1470,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void loadPeriodsPage(long id) {
+    final int generation = uiCallbackGuard.nextGeneration();
     dirtyState.discard();
     bindingPageValues = true;
     title.setText(R.string.settings_timetable_period_page_title);
@@ -1451,9 +1485,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         () -> {
           try {
             TimetablePresetRepository.PresetSnapshot snapshot = presetRepository.loadPreset(id);
-            runOnUiThread(() -> renderPeriodsPage(snapshot));
+            postUi(generation, () -> renderPeriodsPage(snapshot));
           } catch (RuntimeException error) {
-            runOnUiThread(() -> showError(error.getMessage()));
+            postUi(generation, () -> showError(error.getMessage()));
           }
         });
   }
@@ -1597,6 +1631,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void saveBasePage() {
     if (savingChanges) return;
+    final int generation = uiCallbackGuard.nextGeneration();
     try {
       int weeks = Integer.parseInt(weeksInput.getText().toString().trim());
       String name = editingBuiltIn ? "默认" : nameInput.getText().toString();
@@ -1607,13 +1642,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           () -> {
             try {
               presetRepository.updatePresetDetails(presetId, name, weeks);
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     dirtyState.markSaved();
                     finish();
                   });
             } catch (RuntimeException error) {
-              runOnUiThread(
+              postUi(
+                  generation,
                   () -> {
                     savingChanges = false;
                     action.setEnabled(true);
@@ -1629,6 +1666,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void savePeriodsPage() {
     if (savingChanges) return;
+    final int generation = uiCallbackGuard.nextGeneration();
     List<TimetablePresetRepository.PeriodDraft> drafts = new ArrayList<>();
     for (PeriodRow row : periodRows)
       drafts.add(
@@ -1647,13 +1685,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                 presetRepository.loadPreset(presetId);
             presetRepository.updatePreset(
                 presetId, snapshot.preset.name, snapshot.preset.totalWeeks, drafts);
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   dirtyState.markSaved();
                   finish();
                 });
           } catch (RuntimeException error) {
-            runOnUiThread(
+            postUi(
+                generation,
                 () -> {
                   savingChanges = false;
                   action.setEnabled(true);

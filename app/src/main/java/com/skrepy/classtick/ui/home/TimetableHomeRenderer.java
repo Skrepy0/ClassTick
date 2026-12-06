@@ -58,7 +58,6 @@ public final class TimetableHomeRenderer {
 
   public void render(
       HomeRenderInput input, ViewGroup daysContainer, HomeRenderCallbacks callbacks) {
-    daysContainer.removeAllViews();
     if (input.state == RenderState.ERROR) {
       if (input.errorMessage != null) callbacks.onError(input.errorMessage, input.canRetry);
       return;

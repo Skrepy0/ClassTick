@@ -22,8 +22,7 @@ public class MainActivityTransitionTest {
   @Test
   public void emptyWeekDoesNotPreservePreviousGridDuringTransition() {
     TimetableHomeUiState.EmptyWeek emptyWeek =
-        new TimetableHomeUiState.EmptyWeek(
-            "Demo", "2026-02-23", 17, 18, Collections.emptyList());
+        new TimetableHomeUiState.EmptyWeek("Demo", "2026-02-23", 17, 18, Collections.emptyList());
 
     assertFalse(MainActivity.shouldPreserveTransitionGrid(true, 1, emptyWeek));
   }

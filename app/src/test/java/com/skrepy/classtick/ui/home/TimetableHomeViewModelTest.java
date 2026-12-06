@@ -164,6 +164,18 @@ public class TimetableHomeViewModelTest {
   }
 
   @Test
+  public void loadingAWeekPersistsLastViewedWeek() {
+    PreferencesWithWeek preferences = new PreferencesWithWeek(1);
+    TimetableHomeViewModel viewModel =
+        newViewModel(snapshotForWeek(1, 16, twoEntries()), preferences);
+
+    viewModel.load();
+    viewModel.nextWeek();
+
+    assertEquals(Integer.valueOf(2), preferences.writtenWeek);
+  }
+
+  @Test
   public void showAllCoursesUsesRepositoryAllWeeksLoader() {
     final int[] allLoads = {0};
     TimetableHomeRepository.Loader loader =
@@ -281,6 +293,7 @@ public class TimetableHomeViewModelTest {
     @Nullable private final Long timetableId;
 
     @Nullable private Long writtenTimetableId;
+    @Nullable private Integer writtenWeek;
     private boolean showAllCourses;
 
     private PreferencesWithWeek(@Nullable Integer week) {
@@ -305,6 +318,16 @@ public class TimetableHomeViewModelTest {
     @Override
     public void writeActiveTimetableId(long timetableId) {
       writtenTimetableId = timetableId;
+    }
+
+    @Override
+    public void writeActiveTimetableIdAndWait(long timetableId) {
+      writtenTimetableId = timetableId;
+    }
+
+    @Override
+    public void writeLastViewedWeek(int weekNumber) {
+      writtenWeek = weekNumber;
     }
 
     @Override

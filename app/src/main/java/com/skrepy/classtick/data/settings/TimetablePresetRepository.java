@@ -57,8 +57,9 @@ public final class TimetablePresetRepository {
     }
     ensureNameAvailable(normalizedName, presetId);
     validateReferencedWeeks(totalWeeks, scheduleDao.findMaxMeetingWeekForPreset(presetId));
-    if (scheduleDao.updatePresetDetails(
-            presetId, normalizedName, totalWeeks, System.currentTimeMillis())
+    long updatedAt = System.currentTimeMillis();
+    if (scheduleDao.updatePresetDetailsAndTimetableWeeks(
+            presetId, normalizedName, totalWeeks, updatedAt)
         == 0) {
       throw new IllegalArgumentException("Unknown preset");
     }

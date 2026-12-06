@@ -37,7 +37,12 @@ public final class TimetableHomeViewModel extends ViewModel {
   @Nullable private String activeStartDate;
   private boolean showAllCourses;
   private boolean showAllCoursesLoaded;
+  private int loadGeneration;
   private boolean cleared;
+
+  private boolean isCurrent(int generation) {
+    return !cleared && generation == loadGeneration;
+  }
 
   public TimetableHomeViewModel(
       TimetableHomeRepository repository,
@@ -123,51 +128,52 @@ public final class TimetableHomeViewModel extends ViewModel {
     if (cleared) {
       return;
     }
+    final int generation = ++loadGeneration;
     publish(new TimetableHomeUiState.Loading());
     preferencesStore.readActiveTimetableId(
         new SchedulePreferencesStore.ActiveTimetableCallback() {
           @Override
           public void onLoaded(@Nullable Long timetableId) {
-            if (cleared) {
+            if (!isCurrent(generation)) {
               return;
             }
             preferencesStore.readLastViewedWeek(
                 new SchedulePreferencesStore.LastViewedWeekCallback() {
                   @Override
                   public void onLoaded(@Nullable Integer weekNumber) {
-                    if (cleared) return;
+                    if (!isCurrent(generation)) return;
                     if (showAllCoursesLoaded) {
-                      loadSnapshot(timetableId, weekNumber);
+                      loadSnapshot(timetableId, weekNumber, generation);
                       return;
                     }
                     preferencesStore.readShowAllCourses(
                         new SchedulePreferencesStore.ShowAllCoursesCallback() {
                           @Override
                           public void onLoaded(boolean persistedShowAllCourses) {
-                            if (!cleared) {
+                            if (isCurrent(generation)) {
                               showAllCourses = persistedShowAllCourses;
                               showAllCoursesLoaded = true;
-                              loadSnapshot(timetableId, weekNumber);
+                              loadSnapshot(timetableId, weekNumber, generation);
                             }
                           }
 
                           @Override
                           public void onError(Throwable error) {
-                            publishError(error);
+                            if (isCurrent(generation)) publishError(error);
                           }
                         });
                   }
 
                   @Override
                   public void onError(Throwable error) {
-                    publishError(error);
+                    if (isCurrent(generation)) publishError(error);
                   }
                 });
           }
 
           @Override
           public void onError(Throwable error) {
-            publishError(error);
+            if (isCurrent(generation)) publishError(error);
           }
         });
   }
@@ -212,7 +218,7 @@ public final class TimetableHomeViewModel extends ViewModel {
           try {
             LocalDate firstWeek = LocalDate.now(clock).with(DayOfWeek.MONDAY);
             long timetableId = creator.createTimetable(name, firstWeek.toString(), 18);
-            preferencesStore.writeActiveTimetableId(timetableId);
+            preferencesStore.writeActiveTimetableIdAndWait(timetableId);
             load();
           } catch (Throwable error) {
             publishError(error);
@@ -228,17 +234,19 @@ public final class TimetableHomeViewModel extends ViewModel {
     return new Factory(repository, preferencesStore, executor, Clock.systemDefaultZone());
   }
 
-  private void loadSnapshot(@Nullable Long timetableId, @Nullable Integer persistedWeek) {
-    if (cleared) {
+  private void loadSnapshot(
+      @Nullable Long timetableId, @Nullable Integer persistedWeek, int generation) {
+    if (!isCurrent(generation)) {
       return;
     }
     execute(
         () -> {
           try {
+            if (!isCurrent(generation)) return;
             TimetableHomeSnapshot initial =
                 loadFromRepository(timetableId, persistedWeek == null ? 1 : persistedWeek);
             if (initial.timetable == null) {
-              publishSnapshot(initial);
+              if (isCurrent(generation)) publishSnapshot(initial);
               return;
             }
             int requestedWeek =
@@ -249,14 +257,15 @@ public final class TimetableHomeViewModel extends ViewModel {
                 requestedWeek == initial.weekNumber
                     ? initial
                     : loadFromRepository(timetableId, requestedWeek);
+            if (!isCurrent(generation)) return;
             if (snapshot.replacedPreferredTimetable
                 && snapshot.timetable != null
                 && timetableId != null) {
-              preferencesStore.writeActiveTimetableId(snapshot.timetable.id);
+              preferencesStore.writeActiveTimetableIdAndWait(snapshot.timetable.id);
             }
             publishSnapshot(snapshot);
           } catch (Throwable error) {
-            publishError(error);
+            if (isCurrent(generation)) publishError(error);
           }
         });
   }
@@ -265,13 +274,15 @@ public final class TimetableHomeViewModel extends ViewModel {
     if (cleared) {
       return;
     }
+    final int generation = ++loadGeneration;
     execute(
         () -> {
           try {
+            if (!isCurrent(generation)) return;
             TimetableHomeSnapshot snapshot = loadFromRepository(activeTimetableId, requestedWeek);
-            publishSnapshot(snapshot);
+            if (isCurrent(generation)) publishSnapshot(snapshot);
           } catch (Throwable error) {
-            publishError(error);
+            if (isCurrent(generation)) publishError(error);
           }
         });
   }
@@ -328,6 +339,7 @@ public final class TimetableHomeViewModel extends ViewModel {
     activeStartDate = snapshot.timetable.startDate;
     currentWeek = snapshot.weekNumber;
     totalWeeks = Math.max(1, snapshot.timetable.totalWeeks);
+    preferencesStore.writeLastViewedWeek(currentWeek);
     if (snapshot.entries.isEmpty()) {
       publish(
           new TimetableHomeUiState.EmptyWeek(

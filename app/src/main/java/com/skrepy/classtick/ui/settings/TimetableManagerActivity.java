@@ -93,6 +93,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private boolean bindingPageValues;
   private boolean savingChanges;
   private boolean openMeetingsAfterSave;
+  private boolean activeTimetableSwitchPending;
   private TextView title;
   private TextView action;
   private TextView errorText;
@@ -325,6 +326,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   }
 
   private void loadPage() {
+    if (activeTimetableSwitchPending) return;
     pageGeneration = uiCallbackGuard.nextGeneration();
     savingChanges = false;
     action.setEnabled(TimetableManagerDisplay.isActionEnabled(savingChanges));
@@ -587,9 +589,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     buttons.addView(select);
                     select.setOnClickListener(
                         v -> {
-                          preferences.writeActiveTimetableId(row.id);
-                          activeTimetableId = row.id;
-                          loadPage();
+                          switchActiveTimetable(row.id);
                         });
                     ImageButton delete =
                         iconButton(R.drawable.ic_delete, R.string.settings_timetable_delete_action);
@@ -619,6 +619,31 @@ public final class TimetableManagerActivity extends AppCompatActivity {
         });
   }
 
+  private void switchActiveTimetable(long timetableId) {
+    final int generation = uiCallbackGuard.nextGeneration();
+    activeTimetableSwitchPending = true;
+    executor.execute(
+        () -> {
+          try {
+            preferences.writeActiveTimetableIdAndWait(timetableId);
+            postUi(
+                generation,
+                () -> {
+                  activeTimetableSwitchPending = false;
+                  activeTimetableId = timetableId;
+                  loadPage();
+                });
+          } catch (RuntimeException error) {
+            postUi(
+                generation,
+                () -> {
+                  activeTimetableSwitchPending = false;
+                  showError(error);
+                });
+          }
+        });
+  }
+
   private void createTimetable() {
     final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
@@ -626,7 +651,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
           try {
             String name = nextTimetableName();
             long id = repository.createTimetable(name);
-            preferences.writeActiveTimetableId(id);
+            preferences.writeActiveTimetableIdAndWait(id);
             postUi(
                 generation,
                 () -> {

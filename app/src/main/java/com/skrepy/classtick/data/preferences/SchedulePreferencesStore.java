@@ -248,26 +248,32 @@ public class SchedulePreferencesStore {
 
   public void writeActiveTimetableId(long timetableId) {
     try {
-      executor.execute(
-          () -> {
-            try {
-              update(
-                  new Function2<Preferences, Continuation<? super Preferences>, Object>() {
-                    @Override
-                    public Object invoke(
-                        Preferences preferences, Continuation<? super Preferences> continuation) {
-                      MutablePreferences mutablePreferences = preferences.toMutablePreferences();
-                      mutablePreferences.set(SchedulePreferences.ACTIVE_TIMETABLE_ID, timetableId);
-                      return mutablePreferences.toPreferences();
-                    }
-                  });
-            } catch (Exception error) {
-              reportWriteFailure(error);
-            }
-          });
+      executor.execute(() -> writeActiveTimetableIdAndWait(timetableId));
     } catch (RejectedExecutionException ignored) {
       // The owning ViewModel may have already been cleared.
     }
+  }
+
+  public void writeActiveTimetableIdAndWait(long timetableId) {
+    try {
+      update(
+          new Function2<Preferences, Continuation<? super Preferences>, Object>() {
+            @Override
+            public Object invoke(
+                Preferences preferences, Continuation<? super Preferences> continuation) {
+              MutablePreferences mutablePreferences = preferences.toMutablePreferences();
+              mutablePreferences.set(SchedulePreferences.ACTIVE_TIMETABLE_ID, timetableId);
+              return mutablePreferences.toPreferences();
+            }
+          });
+    } catch (Exception error) {
+      reportWriteFailure(error);
+      throw new IllegalStateException("Unable to persist active timetable", error);
+    }
+  }
+
+  public void writeLastViewedWeek(int weekNumber) {
+    writeInt(SchedulePreferences.LAST_VIEWED_WEEK, Math.max(1, weekNumber));
   }
 
   public void writeShowAllCourses(boolean showAllCourses) {

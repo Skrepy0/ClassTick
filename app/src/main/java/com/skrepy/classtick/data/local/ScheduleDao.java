@@ -36,6 +36,19 @@ public abstract class ScheduleDao {
   public abstract int updatePresetDetails(
       long presetId, String name, int totalWeeks, long updatedAt);
 
+  @Transaction
+  public int updatePresetDetailsAndTimetableWeeks(
+      long presetId, String name, int totalWeeks, long updatedAt) {
+    int updated = updatePresetDetails(presetId, name, totalWeeks, updatedAt);
+    if (updated > 0) updateTimetableWeeksForPreset(presetId, totalWeeks, updatedAt);
+    return updated;
+  }
+
+  @Query(
+      "UPDATE timetable SET totalWeeks = :totalWeeks, updatedAt = :updatedAt "
+          + "WHERE presetId = :presetId AND deletedAt IS NULL")
+  public abstract int updateTimetableWeeksForPreset(long presetId, int totalWeeks, long updatedAt);
+
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract void insertPresetPeriods(List<TimetablePresetPeriodEntity> periods);
 
@@ -74,6 +87,7 @@ public abstract class ScheduleDao {
       List<Integer> deletedNumbers,
       int oldPeriodCount) {
     updatePreset(preset);
+    updateTimetableWeeksForPreset(preset.id, preset.totalWeeks, preset.updatedAt);
     if (deletedNumbers != null && !deletedNumbers.isEmpty()) {
       List<CourseMeetingEntity> meetings = findPeriodMeetingsForPreset(preset.id);
       for (CourseMeetingEntity meeting : meetings) {

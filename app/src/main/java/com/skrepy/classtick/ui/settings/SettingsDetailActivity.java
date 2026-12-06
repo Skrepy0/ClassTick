@@ -1158,7 +1158,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         () -> {
           try {
             long timetableId = jsonImportRepository.importJson(json, presetId);
-            preferencesStore.writeActiveTimetableId(timetableId);
+            preferencesStore.writeActiveTimetableIdAndWait(timetableId);
             postUi(
                 generation,
                 () ->

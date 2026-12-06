@@ -379,11 +379,7 @@ public class MainActivity extends AppCompatActivity {
     showAllCourses = viewModel.isShowingAllCourses();
     updateShowAllCoursesButton();
     boolean preserveTransitionGrid =
-        weekTransitionRunning
-            && pendingWeekDirection != 0
-            && !(state instanceof TimetableHomeUiState.Loading)
-            && !(state instanceof TimetableHomeUiState.NoActiveTimetable)
-            && !(state instanceof TimetableHomeUiState.Error);
+        shouldPreserveTransitionGrid(weekTransitionRunning, pendingWeekDirection, state);
     if (!preserveTransitionGrid) {
       daysContainer.removeAllViews();
     }
@@ -422,7 +418,7 @@ public class MainActivity extends AppCompatActivity {
       renderedWeekNumber = -1;
       renderedWeekStartDate = null;
       timetableName.setText(R.string.home_no_active_timetable);
-      weekLabel.setText(getString(R.string.home_week_label, 1, 16));
+      weekLabel.setText(getString(R.string.home_week_label, 1, 1));
       weekRange.setText(R.string.home_week_range_placeholder);
       homeRenderer.render(
           new TimetableHomeRenderer.HomeRenderInput(
@@ -596,6 +592,13 @@ public class MainActivity extends AppCompatActivity {
 
   static boolean shouldAnimateWeekGrid(int direction) {
     return direction != 0;
+  }
+
+  static boolean shouldPreserveTransitionGrid(
+      boolean weekTransitionRunning, int pendingWeekDirection, TimetableHomeUiState state) {
+    return weekTransitionRunning
+        && pendingWeekDirection != 0
+        && state instanceof TimetableHomeUiState.Ready;
   }
 
   private void animateWeekGrid(int direction) {

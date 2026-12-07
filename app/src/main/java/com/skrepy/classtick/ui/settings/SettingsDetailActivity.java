@@ -48,6 +48,7 @@ import com.skrepy.classtick.data.preferences.SchedulePreferences;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
 import com.skrepy.classtick.data.settings.TimetableJsonImportRepository;
 import com.skrepy.classtick.data.settings.TimetablePresetRepository;
+import com.skrepy.classtick.data.settings.TimetableTransferController;
 import com.skrepy.classtick.ui.common.KeyboardVisibilityHelper;
 import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import java.io.BufferedReader;
@@ -56,6 +57,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -70,13 +73,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   static final String PAGE_PERIODS = "periods";
   private static final int REQUEST_IMPORT_JSON = 4101;
   private static final int REQUEST_BACKGROUND_IMAGE = 4102;
+  private static final int REQUEST_EXPORT_JSON = 4103;
   private static final String THEME_SURFACE_TAG = "settings_theme_surface";
   private static final String THEME_TEXT_TAG = "settings_theme_text";
   private static final String THEME_MUTED_TAG = "settings_theme_muted";
   private SchedulePreferencesStore preferencesStore;
   private TimetablePresetRepository presetRepository;
-  private TimetableJsonImportRepository jsonImportRepository;
+  private TimetableTransferController transferController;
   private ScheduleDao scheduleDao;
+  private long pendingExportTimetableId;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
   private KeyboardVisibilityHelper keyboardVisibilityHelper;
@@ -200,7 +205,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     loadDetailThemeColor();
     scheduleDao = ScheduleDatabase.getInstance(this).scheduleDao();
     presetRepository = new TimetablePresetRepository(scheduleDao);
-    jsonImportRepository = new TimetableJsonImportRepository(scheduleDao);
+    transferController = new TimetableTransferController(scheduleDao);
     getOnBackPressedDispatcher()
         .addCallback(
             this,
@@ -329,7 +334,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       renderInterfaceSettings();
     } else if (SettingsActivity.SECTION_DATA.equals(section)) {
       title.setText(R.string.settings_data_management);
-      addRow(content, R.string.settings_data_export, R.string.settings_detail_unavailable);
+      LinearLayout exportRow =
+          addRow(content, R.string.settings_data_export, R.string.settings_data_export_summary);
+      exportRow.setClickable(true);
+      exportRow.setFocusable(true);
+      exportRow.setOnClickListener(view -> chooseExportTimetable());
       LinearLayout importRow =
           addRow(content, R.string.settings_data_import, R.string.settings_data_import_summary);
       importRow.setClickable(true);
@@ -992,6 +1001,56 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     }
   }
 
+  private void chooseExportTimetable() {
+    final int generation = uiCallbackGuard.nextGeneration();
+    executor.execute(
+        () ->
+            transferController.loadExportCandidates(
+                new TimetableTransferController.Callback() {
+                  @Override
+                  public void onExportCandidates(
+                      List<TimetableTransferController.ExportCandidate> candidates) {
+                    postUi(generation, () -> showExportCandidates(candidates));
+                  }
+
+                  @Override
+                  public void onError(
+                      TimetableTransferController.Operation operation, Throwable error) {
+                    postUi(
+                        generation,
+                        () -> showError(errorMessage(R.string.settings_data_export_failed, error)));
+                  }
+                }));
+  }
+
+  private void showExportCandidates(List<TimetableTransferController.ExportCandidate> candidates) {
+    if (candidates == null || candidates.isEmpty()) {
+      showError(getString(R.string.settings_data_export_no_timetable));
+      return;
+    }
+    String[] names = new String[candidates.size()];
+    for (int index = 0; index < candidates.size(); index++) {
+      names[index] = candidates.get(index).name;
+    }
+    final int[] selected = {0};
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_data_export_choose)
+        .setSingleChoiceItems(names, 0, (dialog, which) -> selected[0] = which)
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(
+            R.string.settings_data_export_action,
+            (dialog, which) -> {
+              TimetableTransferController.ExportCandidate candidate = candidates.get(selected[0]);
+              pendingExportTimetableId = candidate.id;
+              Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+              intent.setType("application/json");
+              intent.addCategory(Intent.CATEGORY_OPENABLE);
+              intent.putExtra(Intent.EXTRA_TITLE, candidate.filename);
+              startActivityForResult(intent, REQUEST_EXPORT_JSON);
+            })
+        .show();
+  }
+
   private void chooseJsonFile() {
     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
     intent.setType("application/json");
@@ -1040,6 +1099,58 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           });
       return;
     }
+    if (requestCode == REQUEST_EXPORT_JSON) {
+      if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+        pendingExportTimetableId = 0L;
+        transferController.cancel(
+            TimetableTransferController.Operation.EXPORT,
+            new TimetableTransferController.Callback() {});
+        return;
+      }
+      Uri uri = data.getData();
+      long timetableId = pendingExportTimetableId;
+      pendingExportTimetableId = 0L;
+      executor.execute(
+          () ->
+              transferController.exportSelected(
+                  timetableId,
+                  new TimetableTransferController.Callback() {
+                    @Override
+                    public void onExportReady(TimetableTransferController.ExportFile export) {
+                      try (OutputStream stream = getContentResolver().openOutputStream(uri);
+                          OutputStreamWriter writer =
+                              new OutputStreamWriter(
+                                  stream, java.nio.charset.StandardCharsets.UTF_8)) {
+                        if (stream == null) throw new IOException("Unable to open export file");
+                        writer.write(export.content);
+                        writer.flush();
+                        postUi(
+                            generation,
+                            () ->
+                                new AlertDialog.Builder(SettingsDetailActivity.this)
+                                    .setMessage(R.string.settings_data_export_success)
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .show());
+                      } catch (IOException | RuntimeException error) {
+                        postUi(
+                            generation,
+                            () ->
+                                showError(
+                                    errorMessage(R.string.settings_data_export_failed, error)));
+                      }
+                    }
+
+                    @Override
+                    public void onError(
+                        TimetableTransferController.Operation operation, Throwable error) {
+                      postUi(
+                          generation,
+                          () ->
+                              showError(errorMessage(R.string.settings_data_export_failed, error)));
+                    }
+                  }));
+      return;
+    }
     if (requestCode != REQUEST_IMPORT_JSON
         || resultCode != RESULT_OK
         || data == null
@@ -1051,17 +1162,28 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         () -> {
           try {
             String json = readText(uri);
-            TimetableJsonImportRepository.ImportPreview preview = jsonImportRepository.parse(json);
-            List<TimetablePresetEntity> presets = presetRepository.listPresets();
-            postUi(generation, () -> showImportPreview(json, preview, presets));
+            transferController.previewImport(
+                json,
+                new TimetableTransferController.Callback() {
+                  @Override
+                  public void onImportPreview(TimetableJsonImportRepository.ImportPreview preview) {
+                    if (preview.schemaVersion
+                        == TimetableJsonImportRepository.SUPPORTED_SCHEMA_VERSION) {
+                      postUi(generation, () -> showImportPreview(json, preview, new ArrayList<>()));
+                      return;
+                    }
+                    List<TimetablePresetEntity> presets = presetRepository.listPresets();
+                    postUi(generation, () -> showImportPreview(json, preview, presets));
+                  }
+
+                  @Override
+                  public void onError(
+                      TimetableTransferController.Operation operation, Throwable error) {
+                    postUi(generation, () -> showError(importErrorMessage(error)));
+                  }
+                });
           } catch (Exception error) {
-            postUi(
-                generation,
-                () ->
-                    showError(
-                        getString(R.string.settings_data_import_failed)
-                            + ": "
-                            + error.getMessage()));
+            postUi(generation, () -> showError(importErrorMessage(error)));
           }
         });
   }
@@ -1112,6 +1234,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       String json,
       TimetableJsonImportRepository.ImportPreview preview,
       List<TimetablePresetEntity> presets) {
+    if (preview.schemaVersion == TimetableJsonImportRepository.SUPPORTED_SCHEMA_VERSION) {
+      showV2ImportPreview(json, preview);
+      return;
+    }
     if (presets == null || presets.isEmpty()) {
       showError(getString(R.string.settings_data_import_no_preset));
       return;
@@ -1151,32 +1277,63 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         .show();
   }
 
+  private void showV2ImportPreview(
+      String json, TimetableJsonImportRepository.ImportPreview preview) {
+    String summary =
+        getString(
+            R.string.settings_data_import_v2_preview_summary,
+            preview.name,
+            preview.startDate,
+            preview.totalWeeks,
+            preview.courses.size(),
+            preview.periods.size(),
+            preview.presetName,
+            getString(R.string.settings_data_import_duplicate_name));
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.settings_data_import_preview)
+        .setMessage(summary)
+        .setNegativeButton(R.string.settings_timetable_cancel, null)
+        .setPositiveButton(
+            R.string.settings_data_import_action,
+            (dialog, which) -> executeJsonImport(json, preview))
+        .show();
+  }
+
   private void executeJsonImport(
       String json, TimetableJsonImportRepository.ImportPreview preview, long presetId) {
     final int generation = uiCallbackGuard.nextGeneration();
-    executor.execute(
-        () -> {
-          try {
-            long timetableId = jsonImportRepository.importJson(json, presetId);
-            preferencesStore.writeActiveTimetableIdAndWait(timetableId);
-            postUi(
-                generation,
-                () ->
-                    new AlertDialog.Builder(this)
-                        .setMessage(R.string.settings_data_import_success)
-                        .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
-                        .setOnCancelListener(dialog -> finish())
-                        .show());
-          } catch (RuntimeException error) {
-            postUi(
-                generation,
-                () ->
-                    showError(
-                        getString(R.string.settings_data_import_failed)
-                            + ": "
-                            + error.getMessage()));
-          }
-        });
+    executor.execute(() -> transferController.importV1(json, presetId, importCallback(generation)));
+  }
+
+  private void executeJsonImport(String json, TimetableJsonImportRepository.ImportPreview preview) {
+    final int generation = uiCallbackGuard.nextGeneration();
+    executor.execute(() -> transferController.importV2(json, importCallback(generation)));
+  }
+
+  private TimetableTransferController.Callback importCallback(int generation) {
+    return new TimetableTransferController.Callback() {
+      @Override
+      public void onImportComplete(long timetableId) {
+        try {
+          preferencesStore.writeActiveTimetableIdAndWait(timetableId);
+          postUi(
+              generation,
+              () ->
+                  new AlertDialog.Builder(SettingsDetailActivity.this)
+                      .setMessage(R.string.settings_data_import_success)
+                      .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
+                      .setOnCancelListener(dialog -> finish())
+                      .show());
+        } catch (RuntimeException error) {
+          postUi(generation, () -> showError(importErrorMessage(error)));
+        }
+      }
+
+      @Override
+      public void onError(TimetableTransferController.Operation operation, Throwable error) {
+        postUi(generation, () -> showError(importErrorMessage(error)));
+      }
+    };
   }
 
   private void renderTimetableManagement() {
@@ -1900,6 +2057,18 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     row.addView(summary);
     target.addView(row);
     return row;
+  }
+
+  private String errorMessage(int titleRes, Throwable error) {
+    String detail = error == null ? null : error.getMessage();
+    return getString(titleRes) + (detail == null || detail.trim().isEmpty() ? "" : ": " + detail);
+  }
+
+  private String importErrorMessage(Throwable error) {
+    if (error != null && "JSON file is empty".equals(error.getMessage())) {
+      return getString(R.string.settings_data_import_empty);
+    }
+    return errorMessage(R.string.settings_data_import_failed, error);
   }
 
   private void showError(String message) {

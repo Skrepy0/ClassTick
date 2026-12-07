@@ -147,23 +147,33 @@ public final class ClassReminderCoordinator {
   }
 
   private List<PeriodEntity> loadPeriods(TimetableEntity timetable) {
-    List<PeriodEntity> periods = scheduleDao.findPeriodsForTimetable(timetable.id);
-    if (periods != null && !periods.isEmpty()) return periods;
-
     TimetablePresetEntity preset = null;
     if (timetable.presetId > 0) preset = scheduleDao.findPresetById(timetable.presetId);
     if (preset == null) preset = scheduleDao.findBuiltInPreset();
-    if (preset == null) return Collections.emptyList();
-    List<TimetablePresetPeriodEntity> presetPeriods = scheduleDao.findPresetPeriods(preset.id);
-    if (presetPeriods == null || presetPeriods.isEmpty()) return Collections.emptyList();
-    List<PeriodEntity> fallback = new ArrayList<>();
-    for (TimetablePresetPeriodEntity period : presetPeriods) {
-      if (period == null || !period.hasValidTimeRange()) continue;
-      fallback.add(
-          new PeriodEntity(
-              0L, timetable.id, period.number, null, period.startTime, period.endTime, null, true));
+    if (preset != null) {
+      List<TimetablePresetPeriodEntity> presetPeriods = scheduleDao.findPresetPeriods(preset.id);
+      if (presetPeriods != null && !presetPeriods.isEmpty()) {
+        List<PeriodEntity> result = new ArrayList<>();
+        for (TimetablePresetPeriodEntity period : presetPeriods) {
+          if (period == null || !period.hasValidTimeRange()) continue;
+          result.add(
+              new PeriodEntity(
+                  0L,
+                  timetable.id,
+                  period.number,
+                  null,
+                  period.startTime,
+                  period.endTime,
+                  null,
+                  true));
+        }
+        if (!result.isEmpty()) return result;
+      }
     }
-    return fallback;
+
+    // Compatibility fallback for older/imported timetables without preset periods.
+    List<PeriodEntity> periods = scheduleDao.findPeriodsForTimetable(timetable.id);
+    return periods == null ? Collections.emptyList() : periods;
   }
 
   private void replaceAlarms(List<ClassReminderScheduler.Reminder> reminders) {

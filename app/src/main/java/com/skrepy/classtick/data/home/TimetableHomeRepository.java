@@ -166,28 +166,35 @@ public final class TimetableHomeRepository {
   }
 
   private List<TimetablePresetPeriodEntity> loadPresetPeriods(TimetableEntity timetable) {
-    List<PeriodEntity> timetablePeriods = scheduleDao.findPeriodsForTimetable(timetable.id);
-    if (!timetablePeriods.isEmpty()) {
-      List<TimetablePresetPeriodEntity> result = new ArrayList<>(timetablePeriods.size());
-      for (PeriodEntity period : timetablePeriods) {
-        result.add(
-            new TimetablePresetPeriodEntity(
-                0L, timetable.presetId, period.number, period.startTime, period.endTime));
-      }
-      return result;
-    }
-    if (timetable.presetId <= 0) {
-      return new ArrayList<>();
-    }
-    TimetablePresetEntity preset = scheduleDao.findPresetById(timetable.presetId);
+    TimetablePresetEntity preset =
+        timetable.presetId > 0 ? scheduleDao.findPresetById(timetable.presetId) : null;
     List<TimetablePresetPeriodEntity> storedPeriods =
-        scheduleDao.findPresetPeriods(timetable.presetId);
+        timetable.presetId > 0
+            ? scheduleDao.findPresetPeriods(timetable.presetId)
+            : new ArrayList<>();
     if (preset != null
         && preset.builtIn
         && (storedPeriods.isEmpty() || isLegacyBuiltInPeriods(storedPeriods))) {
       return builtInPeriods(preset.id);
     }
-    return storedPeriods;
+    if (!storedPeriods.isEmpty()) {
+      return storedPeriods;
+    }
+
+    // Older/imported timetables may still have a timetable-local period copy.
+    // It is only a fallback: the bound preset is the source of truth when present.
+    List<PeriodEntity> timetablePeriods = scheduleDao.findPeriodsForTimetable(timetable.id);
+    if (timetablePeriods == null || timetablePeriods.isEmpty()) {
+      return new ArrayList<>();
+    }
+    List<TimetablePresetPeriodEntity> result = new ArrayList<>(timetablePeriods.size());
+    for (PeriodEntity period : timetablePeriods) {
+      if (period == null) continue;
+      result.add(
+          new TimetablePresetPeriodEntity(
+              0L, timetable.presetId, period.number, period.startTime, period.endTime));
+    }
+    return result;
   }
 
   private static boolean isLegacyBuiltInPeriods(List<TimetablePresetPeriodEntity> periods) {

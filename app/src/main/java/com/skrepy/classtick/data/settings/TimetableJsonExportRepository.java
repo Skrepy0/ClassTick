@@ -48,18 +48,22 @@ public final class TimetableJsonExportRepository {
     TimetablePresetEntity preset = reader.findPresetById(timetable.presetId);
     if (preset == null) throw new ExportException("Timetable preset is unavailable");
     List<TimetablePresetPeriodEntity> periods = new ArrayList<>();
-    List<PeriodEntity> timetablePeriods = reader.findPeriodsForTimetable(timetable.id);
-    if (timetablePeriods != null) {
-      for (PeriodEntity period : timetablePeriods) {
-        if (period == null) {
-          throw new ExportException("Timetable contains an invalid period");
+    List<TimetablePresetPeriodEntity> presetPeriods = reader.findPresetPeriods(preset.id);
+    if (presetPeriods != null && !presetPeriods.isEmpty()) {
+      periods.addAll(presetPeriods);
+    } else {
+      List<PeriodEntity> timetablePeriods = reader.findPeriodsForTimetable(timetable.id);
+      if (timetablePeriods != null) {
+        for (PeriodEntity period : timetablePeriods) {
+          if (period == null) {
+            throw new ExportException("Timetable contains an invalid period");
+          }
+          periods.add(
+              new TimetablePresetPeriodEntity(
+                  0L, preset.id, period.number, period.startTime, period.endTime));
         }
-        periods.add(
-            new TimetablePresetPeriodEntity(
-                0L, preset.id, period.number, period.startTime, period.endTime));
       }
     }
-    if (periods.isEmpty()) periods = reader.findPresetPeriods(preset.id);
     return ExportSnapshot.from(
         timetable, preset, periods, reader.findCoursesWithMeetingsForTimetable(timetable.id));
   }

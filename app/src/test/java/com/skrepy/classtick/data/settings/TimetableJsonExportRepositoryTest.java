@@ -101,7 +101,7 @@ public class TimetableJsonExportRepositoryTest {
   }
 
   @Test
-  public void exportsTimetableSpecificPeriodsWhenPresent() {
+  public void exportsBoundPresetPeriodsBeforeLegacyTimetableCopy() {
     TimetableJsonExportRepository.Reader reader =
         new TimetableJsonExportRepository.Reader() {
           @Override
@@ -135,9 +135,9 @@ public class TimetableJsonExportRepositoryTest {
 
     String json = new TimetableJsonExportRepository(reader).exportJson(41L);
 
-    assertTrue(json.contains("\"startTime\":\"07:30\""));
-    assertTrue(json.contains("\"endTime\":\"08:20\""));
-    assertFalse(json.contains("\"startTime\":\"08:00\""));
+    assertTrue(json.contains("\"startTime\":\"08:00\""));
+    assertTrue(json.contains("\"endTime\":\"08:50\""));
+    assertFalse(json.contains("\"startTime\":\"07:30\""));
   }
 
   @Test

@@ -1787,6 +1787,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     deleteFab.setVisibility(View.GONE);
     managementHeader.setVisibility(View.GONE);
     content.removeAllViews();
+    errorText = null;
     executor.execute(
         () -> {
           try {
@@ -1800,6 +1801,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void renderBasePage(TimetablePresetRepository.PresetSnapshot snapshot) {
     content.removeAllViews();
+    errorText = null;
     editingBuiltIn = snapshot.preset.builtIn;
     TimetablePresetEditorController.BaseState baseState =
         TimetablePresetEditorController.baseState(
@@ -1856,8 +1858,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     periodsRow.setOnClickListener(view -> IntentBuilder.openPeriodsEditor(this, presetId));
     applyDetailThemeViews(periodsRow);
     content.addView(periodsRow, fullParams(10));
-    errorText = errorTextView();
-    content.addView(errorText, fullParams(8));
     bindingPageValues = false;
   }
 
@@ -1873,6 +1873,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     deleteFab.setVisibility(View.GONE);
     managementHeader.setVisibility(View.GONE);
     content.removeAllViews();
+    errorText = null;
     executor.execute(
         () -> {
           try {
@@ -1886,6 +1887,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void renderPeriodsPage(TimetablePresetRepository.PresetSnapshot snapshot) {
     content.removeAllViews();
+    errorText = null;
     editingBuiltIn = snapshot.preset.builtIn;
     TextView intro = new TextView(this);
     intro.setText(R.string.settings_timetable_periods_summary);
@@ -2030,8 +2032,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           dirtyState.markDirty();
         });
     content.addView(add, fullParams(8));
-    errorText = errorTextView();
-    content.addView(errorText, fullParams(4));
   }
 
   private void saveBasePage() {

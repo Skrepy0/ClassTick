@@ -32,6 +32,7 @@ import com.skrepy.classtick.data.cleanup.RecycleBinWorkScheduler;
 import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
+import com.skrepy.classtick.data.reminders.ClassReminderCoordinator;
 import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import com.skrepy.classtick.ui.home.CourseDetailSheetController;
 import com.skrepy.classtick.ui.home.TimetableHomeRenderer;
@@ -98,6 +99,7 @@ public class MainActivity extends AppCompatActivity {
     getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.settings_background));
     getWindow().setNavigationBarColor(ContextCompat.getColor(this, R.color.settings_background));
     RecycleBinWorkScheduler.enqueueDailyCleanup(this);
+    ClassReminderCoordinator.reschedule(getApplicationContext());
 
     timetableName = findViewById(R.id.home_timetable_name);
     weekLabel = findViewById(R.id.home_week_label);
@@ -167,6 +169,7 @@ public class MainActivity extends AppCompatActivity {
   protected void onResume() {
     super.onResume();
     loadInterfaceSettings();
+    ClassReminderCoordinator.reschedule(getApplicationContext());
     if (viewModel != null) {
       viewModel.load();
     }

@@ -10,6 +10,7 @@ import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -20,7 +21,8 @@ import org.json.JSONObject;
 
 /** Parses, validates and imports the versioned course timetable JSON contract. */
 public final class TimetableJsonImportRepository {
-  public static final int SUPPORTED_SCHEMA_VERSION = 1;
+  public static final int LEGACY_SCHEMA_VERSION = 1;
+  public static final int SUPPORTED_SCHEMA_VERSION = 2;
   private static final int MIN_WEEKS = 1;
   private static final int MAX_WEEKS = 52;
   private static final int MAX_NAME_LENGTH = 120;
@@ -38,7 +40,7 @@ public final class TimetableJsonImportRepository {
     try {
       JSONObject root = new JSONObject(json);
       int version = requiredInt(root, "schemaVersion", "schemaVersion");
-      if (version != SUPPORTED_SCHEMA_VERSION) {
+      if (version != LEGACY_SCHEMA_VERSION && version != SUPPORTED_SCHEMA_VERSION) {
         throw new ImportException("Unsupported JSON schema version: " + version);
       }
       JSONObject timetable = requiredObject(root, "timetable", "timetable");
@@ -49,10 +51,50 @@ public final class TimetableJsonImportRepository {
       validateMonday(startDate, "timetable.startDate");
       int totalWeeks = requiredInt(timetable, "totalWeeks", "timetable.totalWeeks");
       validateWeeks(totalWeeks, "timetable.totalWeeks");
-      List<PeriodDraft> periods = parsePeriods(timetable);
+      if (version == LEGACY_SCHEMA_VERSION) {
+        List<PeriodDraft> periods = parsePeriods(timetable, "timetable.periods");
+        List<CourseDraft> courses = parseCourses(timetable, periods.size(), totalWeeks);
+        return new ImportPreview(
+            version,
+            name.trim(),
+            description,
+            startDate,
+            totalWeeks,
+            1,
+            null,
+            null,
+            null,
+            null,
+            periods,
+            courses);
+      }
+      JSONObject preset = requiredObject(timetable, "preset", "timetable.preset");
+      String presetName = requiredString(preset, "name", "timetable.preset.name");
+      validateName(presetName, "timetable.preset.name", MAX_NAME_LENGTH);
+      int presetTotalWeeks = requiredInt(preset, "totalWeeks", "timetable.preset.totalWeeks");
+      validateWeeks(presetTotalWeeks, "timetable.preset.totalWeeks");
+      if (presetTotalWeeks != totalWeeks) {
+        throw new ImportException("timetable.preset.totalWeeks must match timetable.totalWeeks");
+      }
+      List<PeriodDraft> periods = parsePeriods(preset, "timetable.preset.periods");
+      int weekStartDay = optionalInt(timetable, "weekStartDay", "timetable.weekStartDay", 1);
+      if (weekStartDay < 1 || weekStartDay > 7) {
+        throw new ImportException("timetable.weekStartDay must be between 1 and 7");
+      }
       List<CourseDraft> courses = parseCourses(timetable, periods.size(), totalWeeks);
       return new ImportPreview(
-          version, name.trim(), description, startDate, totalWeeks, periods, courses);
+          version,
+          name.trim(),
+          description,
+          startDate,
+          totalWeeks,
+          weekStartDay,
+          optionalString(timetable, "accentColor"),
+          optionalString(timetable, "iconKey"),
+          presetName.trim(),
+          presetTotalWeeks,
+          periods,
+          courses);
     } catch (ImportException error) {
       throw error;
     } catch (JSONException | ClassCastException error) {
@@ -60,9 +102,19 @@ public final class TimetableJsonImportRepository {
     }
   }
 
+  public long importJson(String json) {
+    if (dao == null) throw new ImportException("Timetable store unavailable");
+    ImportPreview preview = parse(json);
+    if (preview.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+      throw new ImportException("Schema v1 imports require a selected timetable preset");
+    }
+    return importV2(preview);
+  }
+
   public long importJson(String json, long presetId) {
     if (dao == null) throw new ImportException("Timetable store unavailable");
     ImportPreview preview = parse(json);
+    if (preview.schemaVersion == SUPPORTED_SCHEMA_VERSION) return importV2(preview);
     TimetablePresetEntity preset = dao.findPresetById(presetId);
     if (preset == null) throw new ImportException("Selected timetable preset is unavailable");
     if (preset.totalWeeks != preview.totalWeeks) {
@@ -140,6 +192,115 @@ public final class TimetableJsonImportRepository {
     return dao.importTimetable(timetable, periods, courses, meetings, weeks);
   }
 
+  private long importV2(ImportPreview preview) {
+    long now = System.currentTimeMillis();
+    Set<String> presetNames = new HashSet<>();
+    for (TimetablePresetEntity existing : dao.findAllPresets()) {
+      if (existing != null && existing.name != null) presetNames.add(existing.name);
+    }
+    Set<String> timetableNames = new HashSet<>();
+    for (TimetableEntity existing : dao.findAllTimetables()) {
+      if (existing != null && existing.name != null) timetableNames.add(existing.name);
+    }
+    String presetName = uniqueName(preview.presetName, presetNames);
+    String timetableName = uniqueName(preview.name, timetableNames);
+    TimetablePresetEntity preset =
+        new TimetablePresetEntity(0L, presetName, preview.presetTotalWeeks, false, now, now);
+    List<TimetablePresetPeriodEntity> presetPeriods = new ArrayList<>();
+    for (PeriodDraft period : preview.periods) {
+      presetPeriods.add(
+          new TimetablePresetPeriodEntity(0L, 0L, period.number, period.startTime, period.endTime));
+    }
+    TimetableEntity timetable =
+        new TimetableEntity(
+            0L,
+            0L,
+            timetableName,
+            preview.description,
+            preview.startDate,
+            preview.totalWeeks,
+            preview.weekStartDay,
+            preview.accentColor,
+            preview.iconKey,
+            false,
+            null,
+            null,
+            now,
+            now);
+    List<PeriodEntity> periods = new ArrayList<>();
+    for (PeriodDraft period : preview.periods) {
+      periods.add(
+          new PeriodEntity(
+              0L, 0L, period.number, period.label, period.startTime, period.endTime, null, true));
+    }
+    List<CourseEntity> courses = new ArrayList<>();
+    List<List<CourseMeetingEntity>> meetings = new ArrayList<>();
+    List<List<List<Integer>>> weeks = new ArrayList<>();
+    appendCourses(preview, now, courses, meetings, weeks);
+    return dao.importTimetableBundle(
+        preset, presetPeriods, timetable, periods, courses, meetings, weeks);
+  }
+
+  public static String uniqueName(String name, Set<String> existingNames) {
+    if (name == null || name.trim().isEmpty()) throw new ImportException("Name is required");
+    String base = name.trim();
+    Set<String> occupied = new HashSet<>();
+    if (existingNames != null) {
+      for (String existing : existingNames) {
+        if (existing != null) occupied.add(existing.trim().toLowerCase(Locale.ROOT));
+      }
+    }
+    if (!occupied.contains(base.toLowerCase(Locale.ROOT))) return base;
+    for (int suffix = 2; ; suffix++) {
+      String candidate = base + " (" + suffix + ")";
+      if (!occupied.contains(candidate.toLowerCase(Locale.ROOT))) return candidate;
+    }
+  }
+
+  private static void appendCourses(
+      ImportPreview preview,
+      long now,
+      List<CourseEntity> courses,
+      List<List<CourseMeetingEntity>> meetings,
+      List<List<List<Integer>>> weeks) {
+    for (CourseDraft draft : preview.courses) {
+      courses.add(
+          new CourseEntity(
+              0L,
+              0L,
+              draft.name,
+              draft.color,
+              draft.credit,
+              draft.category,
+              draft.defaultTeacher,
+              draft.defaultLocation,
+              draft.remarks,
+              now,
+              now,
+              false));
+      List<CourseMeetingEntity> courseMeetings = new ArrayList<>();
+      List<List<Integer>> courseWeeks = new ArrayList<>();
+      for (MeetingDraft meeting : draft.meetings) {
+        courseMeetings.add(
+            new CourseMeetingEntity(
+                0L,
+                0L,
+                meeting.dayOfWeek,
+                meeting.mode,
+                meeting.startPeriod,
+                meeting.endPeriod,
+                meeting.startTime,
+                meeting.endTime,
+                meeting.teacher,
+                meeting.location,
+                meeting.remarks));
+        courseWeeks.add(new ArrayList<>(meeting.weeks));
+      }
+      meetings.add(courseMeetings);
+      weeks.add(courseWeeks);
+    }
+  }
+
   private void ensureTimetableNameAvailable(String name) {
     for (TimetableEntity existing : dao.findAllTimetables()) {
       if (existing.name != null && existing.name.equalsIgnoreCase(name)) {
@@ -148,20 +309,21 @@ public final class TimetableJsonImportRepository {
     }
   }
 
-  private static List<PeriodDraft> parsePeriods(JSONObject timetable) throws JSONException {
-    JSONArray array = requiredArray(timetable, "periods", "timetable.periods");
-    if (array.length() == 0) throw new ImportException("timetable.periods must not be empty");
+  private static List<PeriodDraft> parsePeriods(JSONObject timetable, String path)
+      throws JSONException {
+    JSONArray array = requiredArray(timetable, "periods", path);
+    if (array.length() == 0) throw new ImportException(path + " must not be empty");
     List<PeriodDraft> periods = new ArrayList<>(array.length());
     for (int index = 0; index < array.length(); index++) {
-      JSONObject period = objectAt(array, index, "timetable.periods[" + index + "]");
-      int number = requiredInt(period, "number", "timetable.periods[" + index + "].number");
+      String periodPath = path + "[" + index + "]";
+      JSONObject period = objectAt(array, index, periodPath);
+      int number = requiredInt(period, "number", periodPath + ".number");
       if (number != index + 1) {
         throw new ImportException("Periods must be numbered continuously from 1");
       }
-      String start =
-          requiredString(period, "startTime", "timetable.periods[" + index + "].startTime");
-      String end = requiredString(period, "endTime", "timetable.periods[" + index + "].endTime");
-      validateClockRange(start, end, "timetable.periods[" + index + "]");
+      String start = requiredString(period, "startTime", periodPath + ".startTime");
+      String end = requiredString(period, "endTime", periodPath + ".endTime");
+      validateClockRange(start, end, periodPath);
       periods.add(new PeriodDraft(number, optionalString(period, "label"), start, end));
     }
     return periods;
@@ -338,6 +500,16 @@ public final class TimetableJsonImportRepository {
     return ((Number) value).intValue();
   }
 
+  private static int optionalInt(JSONObject object, String key, String path, int defaultValue) {
+    Object value = object.opt(key);
+    if (value == null || value == JSONObject.NULL) return defaultValue;
+    if (!(value instanceof Number)
+        || ((Number) value).doubleValue() != ((Number) value).intValue()) {
+      throw new ImportException(path + " must be an integer");
+    }
+    return ((Number) value).intValue();
+  }
+
   private static Double optionalDouble(JSONObject object, String key, String path) {
     Object value = object.opt(key);
     if (value == null || value == JSONObject.NULL) return null;
@@ -351,6 +523,11 @@ public final class TimetableJsonImportRepository {
     public final String description;
     public final String startDate;
     public final int totalWeeks;
+    public final int weekStartDay;
+    public final String accentColor;
+    public final String iconKey;
+    public final String presetName;
+    public final Integer presetTotalWeeks;
     public final List<PeriodDraft> periods;
     public final List<CourseDraft> courses;
 
@@ -360,6 +537,11 @@ public final class TimetableJsonImportRepository {
         String description,
         String startDate,
         int totalWeeks,
+        int weekStartDay,
+        String accentColor,
+        String iconKey,
+        String presetName,
+        Integer presetTotalWeeks,
         List<PeriodDraft> periods,
         List<CourseDraft> courses) {
       this.schemaVersion = schemaVersion;
@@ -367,8 +549,13 @@ public final class TimetableJsonImportRepository {
       this.description = description;
       this.startDate = startDate;
       this.totalWeeks = totalWeeks;
-      this.periods = java.util.Collections.unmodifiableList(new ArrayList<>(periods));
-      this.courses = java.util.Collections.unmodifiableList(new ArrayList<>(courses));
+      this.weekStartDay = weekStartDay;
+      this.accentColor = accentColor;
+      this.iconKey = iconKey;
+      this.presetName = presetName;
+      this.presetTotalWeeks = presetTotalWeeks;
+      this.periods = Collections.unmodifiableList(new ArrayList<>(periods));
+      this.courses = Collections.unmodifiableList(new ArrayList<>(courses));
     }
 
     public int meetingCount() {

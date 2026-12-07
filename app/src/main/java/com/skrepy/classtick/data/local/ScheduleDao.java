@@ -306,30 +306,76 @@ public abstract class ScheduleDao {
     return importTimetable(timetable, new ArrayList<>(), courses, meetingsByCourse, weeksByCourse);
   }
 
-  static void validateImportedCourse(CourseEntity course) {
-    if (course == null
-        || course.name == null
-        || course.name.trim().isEmpty()
-        || course.name.trim().length() > 120
-        || !course.hasValidColor()) {
-      throw new IllegalArgumentException("Invalid timetable import course");
-    }
-  }
-
-  static void validateImportedMeeting(CourseMeetingEntity meeting) {
-    if (meeting == null || !meeting.hasValidSchedule()) {
-      throw new IllegalArgumentException("Invalid timetable import meeting");
-    }
-  }
-
-  private static void validateImportedWeek(Integer week, int totalWeeks) {
-    if (week == null || week <= 0 || week > totalWeeks) {
-      throw new IllegalArgumentException("Invalid meeting week");
-    }
-  }
-
   @Transaction
-  public long importTimetable(
+  public long importTimetableBundle(
+      TimetablePresetEntity preset,
+      List<TimetablePresetPeriodEntity> presetPeriods,
+      TimetableEntity timetable,
+      List<PeriodEntity> periods,
+      List<CourseEntity> courses,
+      List<List<CourseMeetingEntity>> meetingsByCourse,
+      List<List<List<Integer>>> weeksByCourse) {
+    validateImportedBundle(
+        preset, presetPeriods, timetable, periods, courses, meetingsByCourse, weeksByCourse);
+    long presetId = insertPreset(preset);
+    for (TimetablePresetPeriodEntity period : presetPeriods) period.presetId = presetId;
+    insertPresetPeriods(presetPeriods);
+    timetable.presetId = presetId;
+    long timetableId = insertTimetable(timetable);
+    for (PeriodEntity period : periods) period.timetableId = timetableId;
+    if (!periods.isEmpty()) insertPeriodsInternal(periods);
+    for (int courseIndex = 0; courseIndex < courses.size(); courseIndex++) {
+      CourseEntity course = courses.get(courseIndex);
+      List<CourseMeetingEntity> meetings = meetingsByCourse.get(courseIndex);
+      List<List<Integer>> meetingWeeks = weeksByCourse.get(courseIndex);
+      course.timetableId = timetableId;
+      long courseId = insertCourseInternal(course);
+      for (int meetingIndex = 0; meetingIndex < meetings.size(); meetingIndex++) {
+        CourseMeetingEntity meeting = meetings.get(meetingIndex);
+        List<Integer> weeks = meetingWeeks.get(meetingIndex);
+        meeting.courseId = courseId;
+        long meetingId = insertMeetingInternal(meeting);
+        List<MeetingWeekEntity> weekEntities = new ArrayList<>();
+        for (Integer week : weeks) weekEntities.add(new MeetingWeekEntity(meetingId, week));
+        insertMeetingWeeksInternal(weekEntities);
+      }
+    }
+    return timetableId;
+  }
+
+  static void validateImportedBundle(
+      TimetablePresetEntity preset,
+      List<TimetablePresetPeriodEntity> presetPeriods,
+      TimetableEntity timetable,
+      List<PeriodEntity> periods,
+      List<CourseEntity> courses,
+      List<List<CourseMeetingEntity>> meetingsByCourse,
+      List<List<List<Integer>>> weeksByCourse) {
+    if (preset == null
+        || preset.name == null
+        || preset.name.trim().isEmpty()
+        || preset.totalWeeks <= 0
+        || preset.builtIn
+        || presetPeriods == null
+        || presetPeriods.isEmpty()
+        || timetable == null
+        || timetable.totalWeeks != preset.totalWeeks
+        || periods == null
+        || periods.size() != presetPeriods.size()) {
+      throw new IllegalArgumentException("Invalid timetable import bundle");
+    }
+    for (int index = 0; index < presetPeriods.size(); index++) {
+      TimetablePresetPeriodEntity period = presetPeriods.get(index);
+      if (period == null
+          || period.number != index + 1
+          || !period.hasValidTimeRange()) {
+        throw new IllegalArgumentException("Invalid timetable import preset period");
+      }
+    }
+    validateImportedTimetable(timetable, periods, courses, meetingsByCourse, weeksByCourse);
+  }
+
+  static void validateImportedTimetable(
       TimetableEntity timetable,
       List<PeriodEntity> periods,
       List<CourseEntity> courses,
@@ -375,6 +421,38 @@ public abstract class ScheduleDao {
         for (Integer week : weeks) validateImportedWeek(week, timetable.totalWeeks);
       }
     }
+  }
+
+  static void validateImportedCourse(CourseEntity course) {
+    if (course == null
+        || course.name == null
+        || course.name.trim().isEmpty()
+        || course.name.trim().length() > 120
+        || !course.hasValidColor()) {
+      throw new IllegalArgumentException("Invalid timetable import course");
+    }
+  }
+
+  static void validateImportedMeeting(CourseMeetingEntity meeting) {
+    if (meeting == null || !meeting.hasValidSchedule()) {
+      throw new IllegalArgumentException("Invalid timetable import meeting");
+    }
+  }
+
+  private static void validateImportedWeek(Integer week, int totalWeeks) {
+    if (week == null || week <= 0 || week > totalWeeks) {
+      throw new IllegalArgumentException("Invalid meeting week");
+    }
+  }
+
+  @Transaction
+  public long importTimetable(
+      TimetableEntity timetable,
+      List<PeriodEntity> periods,
+      List<CourseEntity> courses,
+      List<List<CourseMeetingEntity>> meetingsByCourse,
+      List<List<List<Integer>>> weeksByCourse) {
+    validateImportedTimetable(timetable, periods, courses, meetingsByCourse, weeksByCourse);
 
     long timetableId = insertTimetable(timetable);
     for (PeriodEntity period : periods) period.timetableId = timetableId;

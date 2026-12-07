@@ -137,6 +137,13 @@
     <string name="settings_data_import_success">Timetable imported successfully.</string>
     <string name="settings_data_import_failed">Import failed</string>
     <string name="settings_data_import_no_preset">No timetable time preset is available.</string>
+    <string name="settings_data_class_reminder">Class reminder</string>
+    <string name="settings_data_class_reminder_summary">%1$d minutes before class</string>
+    <string name="settings_data_class_reminder_off">Off</string>
+    <string name="settings_data_class_reminder_loading">Loading…</string>
+    <string name="settings_data_class_reminder_dialog_title">Class reminder lead time</string>
+    <string name="settings_data_class_reminder_option_off">Off</string>
+    <string name="settings_data_class_reminder_option_minutes">%1$d minutes before class</string>
     <string name="settings_data_recycle">Recycle bin</string>
     <string name="settings_about_version">Version 0.1.0</string>
     <string name="settings_timetable_add">Add schedule preset</string>

@@ -1,7 +1,9 @@
 package com.skrepy.classtick.ui.settings;
 
+import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -11,6 +13,7 @@ import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -33,6 +36,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.os.LocaleListCompat;
@@ -46,6 +50,7 @@ import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferences;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
+import com.skrepy.classtick.data.reminders.ClassReminderCoordinator;
 import com.skrepy.classtick.data.settings.TimetableJsonImportRepository;
 import com.skrepy.classtick.data.settings.TimetablePresetRepository;
 import com.skrepy.classtick.data.settings.TimetableTransferController;
@@ -74,6 +79,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private static final int REQUEST_IMPORT_JSON = 4101;
   private static final int REQUEST_BACKGROUND_IMAGE = 4102;
   private static final int REQUEST_EXPORT_JSON = 4103;
+  private static final int REQUEST_POST_NOTIFICATIONS = 4104;
+  private static final String STATE_PENDING_EXPORT_TIMETABLE_ID = "pending_export_timetable_id";
   private static final String THEME_SURFACE_TAG = "settings_theme_surface";
   private static final String THEME_TEXT_TAG = "settings_theme_text";
   private static final String THEME_MUTED_TAG = "settings_theme_muted";
@@ -131,6 +138,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private boolean interfaceShowDayNumbers;
   private boolean interfaceShowCourseCategory = true;
   private boolean bindingInterfaceSettings;
+  private int classReminderMinutes = SchedulePreferences.DEFAULT_CLASS_REMINDER_MINUTES;
+  private boolean notificationPermissionRequestInFlight;
   private View interfaceThemeSwatch;
   private ImageView interfaceBackgroundPreview;
   private SeekBar interfaceBlurSeekBar;
@@ -146,6 +155,10 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    if (savedInstanceState != null) {
+      pendingExportTimetableId =
+          savedInstanceState.getLong(STATE_PENDING_EXPORT_TIMETABLE_ID, 0L);
+    }
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     setContentView(R.layout.activity_settings_detail);
     View root = findViewById(R.id.settings_detail_root);
@@ -344,10 +357,113 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       importRow.setClickable(true);
       importRow.setFocusable(true);
       importRow.setOnClickListener(view -> chooseJsonFile());
+      addClassReminderRow(content);
       addRow(content, R.string.settings_data_recycle, R.string.settings_detail_unavailable);
     } else {
       title.setText(R.string.settings_about);
       addRow(content, R.string.settings_about_version, R.string.settings_about_summary);
+    }
+  }
+
+  private void addClassReminderRow(LinearLayout target) {
+    LinearLayout row =
+        addRow(
+            target,
+            R.string.settings_data_class_reminder,
+            R.string.settings_data_class_reminder_loading);
+    TextView summaryView = (TextView) row.getChildAt(1);
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setOnClickListener(view -> showClassReminderDialog(summaryView));
+
+    final int generation = uiCallbackGuard.nextGeneration();
+    executor.execute(
+        () ->
+            preferencesStore.readClassReminderMinutes(
+                new SchedulePreferencesStore.ClassReminderMinutesCallback() {
+                  @Override
+                  public void onLoaded(int minutes) {
+                    postUi(generation, () -> updateClassReminderSummary(summaryView, minutes));
+                  }
+
+                  @Override
+                  public void onError(Throwable error) {}
+                }));
+  }
+
+  private void showClassReminderDialog(TextView summaryView) {
+    int optionCount =
+        (SchedulePreferences.MAX_CLASS_REMINDER_MINUTES
+                - SchedulePreferences.MIN_CLASS_REMINDER_MINUTES)
+            / SchedulePreferences.CLASS_REMINDER_MINUTE_STEP
+            + 1;
+    int[] values = new int[optionCount];
+    String[] labels = new String[optionCount];
+    int selectedIndex = 0;
+    for (int index = 0; index < optionCount; index++) {
+      int minutes =
+          SchedulePreferences.MIN_CLASS_REMINDER_MINUTES
+              + index * SchedulePreferences.CLASS_REMINDER_MINUTE_STEP;
+      values[index] = minutes;
+      labels[index] =
+          minutes == 0
+              ? getString(R.string.settings_data_class_reminder_option_off)
+              : getString(R.string.settings_data_class_reminder_option_minutes, minutes);
+      if (minutes == classReminderMinutes) selectedIndex = index;
+    }
+
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_data_class_reminder_dialog_title)
+            .setSingleChoiceItems(
+                labels,
+                selectedIndex,
+                (dialogInterface, which) -> {
+                  saveClassReminderMinutes(values[which], summaryView);
+                  dialogInterface.dismiss();
+                })
+            .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .create();
+    showStyledDialog(dialog);
+  }
+
+  private void saveClassReminderMinutes(int minutes, TextView summaryView) {
+    int normalized = SchedulePreferences.normalizeClassReminderMinutes(minutes);
+    classReminderMinutes = normalized;
+    preferencesStore.writeClassReminderMinutes(normalized);
+    updateClassReminderSummary(summaryView, normalized);
+    ClassReminderCoordinator.reschedule(getApplicationContext());
+  }
+
+  private void updateClassReminderSummary(TextView summaryView, int minutes) {
+    classReminderMinutes = SchedulePreferences.normalizeClassReminderMinutes(minutes);
+    if (classReminderMinutes == SchedulePreferences.MIN_CLASS_REMINDER_MINUTES) {
+      summaryView.setText(R.string.settings_data_class_reminder_off);
+    } else {
+      summaryView.setText(
+          getString(R.string.settings_data_class_reminder_summary, classReminderMinutes));
+    }
+    requestNotificationPermissionIfNeeded(classReminderMinutes);
+  }
+
+  private void requestNotificationPermissionIfNeeded(int minutes) {
+    if (minutes <= 0
+        || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+        || notificationPermissionRequestInFlight
+        || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED) {
+      return;
+    }
+    notificationPermissionRequestInFlight = true;
+    requestPermissions(
+        new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQUEST_POST_NOTIFICATIONS);
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+      notificationPermissionRequestInFlight = false;
     }
   }
 
@@ -1117,13 +1233,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                   new TimetableTransferController.Callback() {
                     @Override
                     public void onExportReady(TimetableTransferController.ExportFile export) {
-                      try (OutputStream stream = getContentResolver().openOutputStream(uri);
-                          OutputStreamWriter writer =
-                              new OutputStreamWriter(
-                                  stream, java.nio.charset.StandardCharsets.UTF_8)) {
+                      try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
                         if (stream == null) throw new IOException("Unable to open export file");
-                        writer.write(export.content);
-                        writer.flush();
+                        try (OutputStreamWriter writer =
+                            new OutputStreamWriter(
+                                stream, java.nio.charset.StandardCharsets.UTF_8)) {
+                          writer.write(export.content);
+                          writer.flush();
+                        }
                         postUi(
                             generation,
                             () ->
@@ -2149,6 +2266,12 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private static String clock(int minutes) {
     return String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60);
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle outState) {
+    outState.putLong(STATE_PENDING_EXPORT_TIMETABLE_ID, pendingExportTimetableId);
+    super.onSaveInstanceState(outState);
   }
 
   @Override

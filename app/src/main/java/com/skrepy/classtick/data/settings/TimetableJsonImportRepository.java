@@ -111,9 +111,9 @@ public final class TimetableJsonImportRepository {
   }
 
   /**
-   * Accepts the combined schedule-config/schedule-data shape used by the VuePress
-   * reference project. It is normalized to the schema-v1 preview so the existing
-   * preset-selection and transactional import path remains unchanged.
+   * Accepts the combined schedule-config/schedule-data shape used by the VuePress reference
+   * project. It is normalized to the schema-v1 preview so the existing preset-selection and
+   * transactional import path remains unchanged.
    */
   private static ImportPreview tryParseVuePressBundle(JSONObject root) throws JSONException {
     JSONObject config = firstObject(root, "config", "scheduleConfig");
@@ -124,8 +124,7 @@ public final class TimetableJsonImportRepository {
     }
     if (config == null || courses == null) return null;
 
-    String startDate =
-        firstString(config, "firstWeekBeginTime", "startDate", "firstWeekStartDate");
+    String startDate = firstString(config, "firstWeekBeginTime", "startDate", "firstWeekStartDate");
     if (startDate == null) throw new ImportException("config.firstWeekBeginTime is required");
     validateMonday(startDate, "config.firstWeekBeginTime");
     int totalWeeks = firstInt(config, "totalWeek", "totalWeeks");
@@ -160,8 +159,7 @@ public final class TimetableJsonImportRepository {
               totalWeeks,
               index));
     }
-    String name =
-        firstString(root, "name", "timetableName", "title", "scheduleName");
+    String name = firstString(root, "name", "timetableName", "title", "scheduleName");
     if (name == null) name = firstString(config, "name", "title", "scheduleName");
     if (name == null) name = "导入课表";
     validateName(name, "timetable.name", 80);
@@ -226,23 +224,25 @@ public final class TimetableJsonImportRepository {
     }
     List<MeetingDraft> meetings = new ArrayList<>(dayTimes.length());
     for (int meetingIndex = 0; meetingIndex < dayTimes.length(); meetingIndex++) {
-      JSONObject dayTime = objectAt(dayTimes, meetingIndex, path + ".dayTime[" + meetingIndex + "]");
+      JSONObject dayTime =
+          objectAt(dayTimes, meetingIndex, path + ".dayTime[" + meetingIndex + "]");
       int day = firstInt(dayTime, "dayOfWeek", "day");
       if (day < 1 || day > 7) {
-        throw new ImportException(path + ".dayTime[" + meetingIndex + "].day must be between 1 and 7");
+        throw new ImportException(
+            path + ".dayTime[" + meetingIndex + "].day must be between 1 and 7");
       }
       Object rawTime = dayTime.opt("time");
       if (rawTime instanceof JSONArray) {
         JSONArray range = (JSONArray) rawTime;
         if (range.length() != 2) {
-          throw new ImportException(path + ".dayTime[" + meetingIndex + "].time must have two periods");
+          throw new ImportException(
+              path + ".dayTime[" + meetingIndex + "].time must have two periods");
         }
-        int startPeriod =
-            integerAt(range, 0, path + ".dayTime[" + meetingIndex + "].time[0]");
-        int endPeriod =
-            integerAt(range, 1, path + ".dayTime[" + meetingIndex + "].time[1]");
+        int startPeriod = integerAt(range, 0, path + ".dayTime[" + meetingIndex + "].time[0]");
+        int endPeriod = integerAt(range, 1, path + ".dayTime[" + meetingIndex + "].time[1]");
         if (startPeriod < 1 || endPeriod < startPeriod || endPeriod > periodCount) {
-          throw new ImportException(path + ".dayTime[" + meetingIndex + "] has an invalid period range");
+          throw new ImportException(
+              path + ".dayTime[" + meetingIndex + "] has an invalid period range");
         }
         meetings.add(
             new MeetingDraft(

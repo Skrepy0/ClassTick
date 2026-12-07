@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -30,6 +31,7 @@ public final class ReminderNotification {
   public static final String EXTRA_LOCATION = "class_reminder_location";
 
   private static final String CHANNEL_NAME = "Class reminders";
+  private static final String TAG = "ReminderNotification";
   private static final DateTimeFormatter START_FORMATTER = DateTimeFormatter.ofPattern("M/d HH:mm");
 
   public static final class Payload {
@@ -91,8 +93,22 @@ public final class ReminderNotification {
       return;
     }
     ensureChannel(appContext);
-    NotificationManagerCompat.from(appContext)
-        .notify(payload.requestCode, build(appContext, payload));
+    try {
+      NotificationManagerCompat.from(appContext)
+          .notify(notificationId(payload), build(appContext, payload));
+    } catch (SecurityException error) {
+      // Permission can be revoked between the check above and notify().
+      Log.w(TAG, "Unable to post class reminder notification", error);
+    }
+  }
+
+  static int notificationId(Payload payload) {
+    if (payload == null) return 0;
+    if (payload.identityKey == null || payload.identityKey.isEmpty()) {
+      return payload.requestCode;
+    }
+    int hash = payload.identityKey.hashCode() & Integer.MAX_VALUE;
+    return hash == 0 ? 1 : hash;
   }
 
   public static Notification build(Context context, Payload payload) {

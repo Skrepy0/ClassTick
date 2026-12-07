@@ -164,7 +164,9 @@ public final class ClassReminderScheduler {
     }
 
     Instant now = clock.instant();
-    LocalDate earliestClassDate = now.atZone(zoneId).toLocalDate().plusDays(2);
+    // Include classes from today onward. The trigger-time check below still
+    // removes reminders whose lead time has already elapsed.
+    LocalDate earliestClassDate = now.atZone(zoneId).toLocalDate();
     Map<Integer, PeriodEntity> periodsByNumber = indexPeriods(periods);
     Map<String, Reminder> remindersByArrangement = new LinkedHashMap<>();
     for (ScheduleDao.CourseWithMeetings courseWithMeetings : courses) {

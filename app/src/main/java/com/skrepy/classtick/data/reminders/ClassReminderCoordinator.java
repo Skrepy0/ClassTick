@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.util.Log;
 import androidx.annotation.Nullable;
 import com.skrepy.classtick.data.local.PeriodEntity;
@@ -176,14 +177,26 @@ public final class ClassReminderCoordinator {
       if (reminder == null || reminder.identityKey == null) continue;
       try {
         PendingIntent pendingIntent = buildAlarmPendingIntent(reminder);
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP, reminder.triggerAt.toEpochMilli(), pendingIntent);
+        scheduleAlarm(reminder.triggerAt.toEpochMilli(), pendingIntent);
         scheduled.add(reminder.identityKey);
       } catch (RuntimeException error) {
         Log.e(TAG, "Unable to schedule class reminder", error);
       }
     }
     alarmPreferences.edit().putStringSet(SCHEDULED_IDENTITIES, scheduled).apply();
+  }
+
+  private void scheduleAlarm(long triggerAtMillis, PendingIntent pendingIntent) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+      try {
+        alarmManager.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+        return;
+      } catch (SecurityException error) {
+        Log.w(TAG, "Exact alarm permission unavailable; using inexact alarm", error);
+      }
+    }
+    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
   }
 
   private void cancelPersistedAlarms() {

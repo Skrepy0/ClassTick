@@ -43,14 +43,16 @@ public class ClassReminderSchedulerTest {
   }
 
   @Test
-  public void onlyDatesFromDayAfterTomorrowAreIncluded() {
+  public void todayAndTomorrowAreIncludedWhenTriggerIsStillFuture() {
     List<ClassReminderScheduler.Reminder> reminders =
         scheduler()
             .calculateReminders(
                 timetable(), Arrays.asList(course(1, 1), course(2, 1), course(3, 1)), periods(), 5);
 
-    assertEquals(1, reminders.size());
-    assertEquals(LocalDate.of(2026, 12, 9), reminders.get(0).classDate);
+    assertEquals(3, reminders.size());
+    assertEquals(LocalDate.of(2026, 12, 7), reminders.get(0).classDate);
+    assertEquals(LocalDate.of(2026, 12, 8), reminders.get(1).classDate);
+    assertEquals(LocalDate.of(2026, 12, 9), reminders.get(2).classDate);
   }
 
   @Test

@@ -57,6 +57,25 @@ public class TimetableJsonImportRepositoryTest {
   }
 
   @Test
+  public void normalizesCombinedVuePressScheduleBundle() {
+    TimetableJsonImportRepository.ImportPreview preview =
+        new TimetableJsonImportRepository(null)
+            .parse(
+                "{\"name\":\"Vue课表\",\"config\":{\"firstWeekBeginTime\":\"2026-09-14\","
+                    + "\"totalWeek\":2,\"schedules\":[{\"id\":1,\"time\":\"08:00-08:45\"}]},"
+                    + "\"data\":[{\"name\":\"数学\",\"displayColor\":\"#123456\","
+                    + "\"weekTime\":[1,2],\"dayTime\":[{\"day\":1,\"time\":[1,1]}],"
+                    + "\"teachers\":[\"老师\"],\"location\":\"A101\"}]}");
+
+    assertEquals(1, preview.schemaVersion);
+    assertEquals("Vue课表", preview.name);
+    assertEquals(1, preview.periods.size());
+    assertEquals(1, preview.courses.size());
+    assertEquals(1, preview.courses.get(0).meetings.size());
+    assertEquals("PERIODS", preview.courses.get(0).meetings.get(0).mode);
+  }
+
+  @Test
   public void allocatesCaseInsensitiveCollisionNamesWithIncrementingSuffixes() {
     Set<String> existing = new HashSet<>(Arrays.asList("秋季课表", "秋季课表 (2)", "Other"));
 

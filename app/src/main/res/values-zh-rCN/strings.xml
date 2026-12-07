@@ -64,7 +64,7 @@
     <string name="settings_language">语言</string>
     <string name="settings_language_summary">跟随系统</string>
     <string name="settings_interface">界面</string>
-    <string name="settings_interface_summary">主题颜色、背景和课表显示</string>
+    <string name="settings_interface_summary">主题颜色、背景、课表显示和上课提醒</string>
     <string name="settings_appearance">语言与外观</string>
     <string name="settings_timetable_management">时间表设置</string>
     <string name="settings_timetable_edit">编辑课表</string>
@@ -110,7 +110,7 @@
     <string name="settings_interface_opacity_summary">调整背景图片的显示强度</string>
     <string name="settings_interface_opacity_value">%1$d%%</string>
     <string name="settings_interface_display">课表显示</string>
-    <string name="settings_interface_display_summary">选择课表周边显示的信息</string>
+    <string name="settings_interface_display_summary">选择课表周边显示的信息和上课提醒</string>
     <string name="settings_interface_period_times">显示节次时间</string>
     <string name="settings_interface_period_times_summary">在左侧节次序号下显示时间</string>
     <string name="settings_interface_day_numbers">显示日期数字</string>
@@ -122,12 +122,12 @@
     <string name="settings_data_export">导出课表</string>
     <string name="settings_data_export_summary">将一张课表保存为自包含 JSON 文件</string>
     <string name="settings_data_export_choose">选择要导出的课表</string>
-    <string name="settings_data_export_action">选择文件</string>
+    <string name="settings_data_export_action">导出</string>
     <string name="settings_data_export_success">课表导出成功。</string>
     <string name="settings_data_export_failed">导出失败</string>
     <string name="settings_data_export_no_timetable">没有可导出的课表。</string>
     <string name="settings_data_import">导入课表</string>
-    <string name="settings_data_import_summary">选择版本化 JSON 课表文件</string>
+    <string name="settings_data_import_summary">选择要导入的课表 JSON 文件</string>
     <string name="settings_data_import_preview">导入预览</string>
     <string name="settings_data_import_preview_summary">%1$s\n开始日期：%2$s\n总周数：%3$d\n课程数：%4$d\n节次数：%5$d\n\n请选择要使用的已有课表时间预设，实际节次时间以所选预设为准。</string>
     <string name="settings_data_import_v2_preview_summary">%1$s\n开始日期：%2$s\n总周数：%3$d\n课程数：%4$d\n节次数：%5$d\n时间预设：%6$s\n\n%7$s</string>

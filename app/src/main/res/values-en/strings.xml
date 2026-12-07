@@ -64,7 +64,7 @@
     <string name="settings_language">Language</string>
     <string name="settings_language_summary">Follow system</string>
     <string name="settings_interface">Interface</string>
-    <string name="settings_interface_summary">Theme, background, and timetable display</string>
+    <string name="settings_interface_summary">Theme, background, timetable display, and reminders</string>
     <string name="settings_appearance">Language and appearance</string>
     <string name="settings_timetable_management">Schedule settings</string>
     <string name="settings_timetable_edit">Edit course timetable</string>
@@ -110,7 +110,7 @@
     <string name="settings_interface_opacity_summary">Control how strongly the image is shown</string>
     <string name="settings_interface_opacity_value">%1$d%%</string>
     <string name="settings_interface_display">Timetable display</string>
-    <string name="settings_interface_display_summary">Choose the information shown around the timetable</string>
+    <string name="settings_interface_display_summary">Choose the information shown around the timetable and class reminders</string>
     <string name="settings_interface_period_times">Show period times</string>
     <string name="settings_interface_period_times_summary">Show time below each period number in the left column</string>
     <string name="settings_interface_day_numbers">Show day numbers</string>
@@ -122,12 +122,12 @@
     <string name="settings_data_export">Export timetable</string>
     <string name="settings_data_export_summary">Save one timetable as a self-contained JSON file</string>
     <string name="settings_data_export_choose">Choose a timetable to export</string>
-    <string name="settings_data_export_action">Choose file</string>
+    <string name="settings_data_export_action">Export</string>
     <string name="settings_data_export_success">Timetable exported successfully.</string>
     <string name="settings_data_export_failed">Export failed</string>
     <string name="settings_data_export_no_timetable">No timetable is available to export.</string>
     <string name="settings_data_import">Import timetable</string>
-    <string name="settings_data_import_summary">Choose a versioned JSON timetable file</string>
+    <string name="settings_data_import_summary">Choose a timetable JSON file to import</string>
     <string name="settings_data_import_preview">Import preview</string>
     <string name="settings_data_import_preview_summary">%1$s\nStart date: %2$s\nWeeks: %3$d\nCourses: %4$d\nPeriods: %5$d\n\nChoose the existing timetable time preset to use. Its period times will be used.</string>
     <string name="settings_data_import_v2_preview_summary">%1$s\nStart date: %2$s\nWeeks: %3$d\nCourses: %4$d\nPeriods: %5$d\nPreset: %6$s\n\n%7$s</string>

@@ -17,28 +17,13 @@ public class ScheduleDaoImportValidationTest {
 
   @Test
   public void rejectsBundleWhenPresetWeeksDoNotMatchTimetable() {
-    TimetablePresetEntity preset =
-        new TimetablePresetEntity(0L, "Imported", 2, false, 1L, 1L);
+    TimetablePresetEntity preset = new TimetablePresetEntity(0L, "Imported", 2, false, 1L, 1L);
     TimetablePresetPeriodEntity presetPeriod =
         new TimetablePresetPeriodEntity(0L, 0L, 1, "08:00", "08:50");
     TimetableEntity timetable =
         new TimetableEntity(
-            0L,
-            0L,
-            "Schedule",
-            null,
-            "2026-09-07",
-            1,
-            1,
-            null,
-            null,
-            false,
-            null,
-            null,
-            1L,
-            1L);
-    PeriodEntity period =
-        new PeriodEntity(0L, 0L, 1, null, "08:00", "08:50", null, true);
+            0L, 0L, "Schedule", null, "2026-09-07", 1, 1, null, null, false, null, null, 1L, 1L);
+    PeriodEntity period = new PeriodEntity(0L, 0L, 1, null, "08:00", "08:50", null, true);
 
     assertThrows(
         IllegalArgumentException.class,
@@ -55,8 +40,7 @@ public class ScheduleDaoImportValidationTest {
 
   @Test
   public void rejectsBuiltInPresetBundle() {
-    TimetablePresetEntity preset =
-        new TimetablePresetEntity(0L, "Imported", 1, true, 1L, 1L);
+    TimetablePresetEntity preset = new TimetablePresetEntity(0L, "Imported", 1, true, 1L, 1L);
     assertThrows(
         IllegalArgumentException.class,
         () ->

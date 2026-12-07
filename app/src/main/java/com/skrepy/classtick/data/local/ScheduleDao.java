@@ -139,7 +139,7 @@ public abstract class ScheduleDao {
   @Query("SELECT * FROM timetable_preset_period WHERE presetId = :presetId ORDER BY number")
   public abstract List<TimetablePresetPeriodEntity> findPresetPeriods(long presetId);
 
-  @Query("SELECT COUNT(*) FROM timetable WHERE presetId = :presetId")
+  @Query("SELECT COUNT(*) FROM timetable WHERE presetId = :presetId AND deletedAt IS NULL")
   public abstract int countTimetablesUsingPreset(long presetId);
 
   @Query(
@@ -369,9 +369,7 @@ public abstract class ScheduleDao {
     }
     for (int index = 0; index < presetPeriods.size(); index++) {
       TimetablePresetPeriodEntity period = presetPeriods.get(index);
-      if (period == null
-          || period.number != index + 1
-          || !period.hasValidTimeRange()) {
+      if (period == null || period.number != index + 1 || !period.hasValidTimeRange()) {
         throw new IllegalArgumentException("Invalid timetable import preset period");
       }
     }

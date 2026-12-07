@@ -11,9 +11,11 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -40,6 +42,11 @@ public final class TimetableJsonImportRepository {
     }
     try {
       JSONObject root = new JSONObject(json);
+      Object rawVersion = root.opt("schemaVersion");
+      if (rawVersion == null || rawVersion == JSONObject.NULL) {
+        ImportPreview legacyBundle = tryParseVuePressBundle(root);
+        if (legacyBundle != null) return legacyBundle;
+      }
       int version = requiredInt(root, "schemaVersion", "schemaVersion");
       if (version != LEGACY_SCHEMA_VERSION && version != SUPPORTED_SCHEMA_VERSION) {
         throw new ImportException("Unsupported JSON schema version: " + version);
@@ -103,6 +110,234 @@ public final class TimetableJsonImportRepository {
     }
   }
 
+  /**
+   * Accepts the combined schedule-config/schedule-data shape used by the VuePress
+   * reference project. It is normalized to the schema-v1 preview so the existing
+   * preset-selection and transactional import path remains unchanged.
+   */
+  private static ImportPreview tryParseVuePressBundle(JSONObject root) throws JSONException {
+    JSONObject config = firstObject(root, "config", "scheduleConfig");
+    if (config == null && root.opt("schedules") instanceof JSONArray) config = root;
+    JSONArray courses = firstArray(root, "courses", "scheduleData", "data");
+    if (courses == null && root.opt("scheduleData") instanceof JSONObject) {
+      courses = ((JSONObject) root.opt("scheduleData")).optJSONArray("courses");
+    }
+    if (config == null || courses == null) return null;
+
+    String startDate =
+        firstString(config, "firstWeekBeginTime", "startDate", "firstWeekStartDate");
+    if (startDate == null) throw new ImportException("config.firstWeekBeginTime is required");
+    validateMonday(startDate, "config.firstWeekBeginTime");
+    int totalWeeks = firstInt(config, "totalWeek", "totalWeeks");
+    validateWeeks(totalWeeks, "config.totalWeek");
+
+    JSONArray schedules = config.optJSONArray("schedules");
+    if (schedules == null || schedules.length() == 0) {
+      throw new ImportException("config.schedules must be a non-empty array");
+    }
+    List<PeriodDraft> periods = new ArrayList<>(schedules.length());
+    for (int index = 0; index < schedules.length(); index++) {
+      JSONObject schedule = objectAt(schedules, index, "config.schedules[" + index + "]");
+      int number = optionalInt(schedule, "id", "config.schedules[" + index + "].id", index + 1);
+      if (number != index + 1) {
+        throw new ImportException("config.schedules must be numbered continuously from 1");
+      }
+      String time = requiredString(schedule, "time", "config.schedules[" + index + "].time");
+      String[] range = time.trim().split("\\s*-\\s*", -1);
+      if (range.length != 2) {
+        throw new ImportException("config.schedules[" + index + "].time must use HH:mm-HH:mm");
+      }
+      validateClockRange(range[0], range[1], "config.schedules[" + index + "].time");
+      periods.add(new PeriodDraft(number, optionalString(schedule, "label"), range[0], range[1]));
+    }
+
+    List<CourseDraft> parsedCourses = new ArrayList<>(courses.length());
+    for (int index = 0; index < courses.length(); index++) {
+      parsedCourses.add(
+          parseVuePressCourse(
+              objectAt(courses, index, "scheduleData[" + index + "]"),
+              periods.size(),
+              totalWeeks,
+              index));
+    }
+    String name =
+        firstString(root, "name", "timetableName", "title", "scheduleName");
+    if (name == null) name = firstString(config, "name", "title", "scheduleName");
+    if (name == null) name = "导入课表";
+    validateName(name, "timetable.name", 80);
+    return new ImportPreview(
+        LEGACY_SCHEMA_VERSION,
+        name.trim(),
+        firstString(root, "description", "remarks"),
+        startDate,
+        totalWeeks,
+        1,
+        null,
+        null,
+        null,
+        null,
+        periods,
+        parsedCourses);
+  }
+
+  private static CourseDraft parseVuePressCourse(
+      JSONObject course, int periodCount, int totalWeeks, int index) throws JSONException {
+    String path = "scheduleData[" + index + "]";
+    String name = firstString(course, "name", "courseName");
+    if (name == null) throw new ImportException(path + ".name is required");
+    validateName(name, path + ".name", MAX_NAME_LENGTH);
+    String color = firstString(course, "color", "displayColor");
+    if (color == null || !color.matches("#[0-9A-Fa-f]{6}")) {
+      throw new ImportException(path + ".displayColor must be a six-digit hex color");
+    }
+    Double credit = optionalDouble(course, "credit", path + ".credit");
+    String category = firstString(course, "category", "type");
+    String teacher = firstString(course, "defaultTeacher", "teacher");
+    JSONArray teachers = course.optJSONArray("teachers");
+    if (teacher == null && teachers != null && teachers.length() > 0) {
+      teacher = teachers.optString(0, null);
+    }
+    String location = firstString(course, "defaultLocation", "location");
+    JSONArray dayTimes = firstArray(course, "meetings", "dayTime");
+    if (dayTimes == null || dayTimes.length() == 0) {
+      throw new ImportException(path + ".dayTime must be a non-empty array");
+    }
+    JSONArray weekArray = firstArray(course, "weeks", "weekTime");
+    if (weekArray == null || weekArray.length() == 0) {
+      throw new ImportException(path + ".weekTime must be a non-empty array");
+    }
+    List<Integer> weeks = new ArrayList<>(weekArray.length());
+    Set<Integer> uniqueWeeks = new HashSet<>();
+    for (int weekIndex = 0; weekIndex < weekArray.length(); weekIndex++) {
+      Object raw = weekArray.get(weekIndex);
+      if (!(raw instanceof Number)) {
+        throw new ImportException(path + ".weekTime[" + weekIndex + "] must be an integer");
+      }
+      double numericWeek = ((Number) raw).doubleValue();
+      int week = ((Number) raw).intValue();
+      if (!Double.isFinite(numericWeek)
+          || numericWeek != Math.rint(numericWeek)
+          || week < 1
+          || week > totalWeeks
+          || !uniqueWeeks.add(week)) {
+        throw new ImportException(path + ".weekTime contains an invalid or duplicate week");
+      }
+      weeks.add(week);
+    }
+    List<MeetingDraft> meetings = new ArrayList<>(dayTimes.length());
+    for (int meetingIndex = 0; meetingIndex < dayTimes.length(); meetingIndex++) {
+      JSONObject dayTime = objectAt(dayTimes, meetingIndex, path + ".dayTime[" + meetingIndex + "]");
+      int day = firstInt(dayTime, "dayOfWeek", "day");
+      if (day < 1 || day > 7) {
+        throw new ImportException(path + ".dayTime[" + meetingIndex + "].day must be between 1 and 7");
+      }
+      Object rawTime = dayTime.opt("time");
+      if (rawTime instanceof JSONArray) {
+        JSONArray range = (JSONArray) rawTime;
+        if (range.length() != 2) {
+          throw new ImportException(path + ".dayTime[" + meetingIndex + "].time must have two periods");
+        }
+        int startPeriod =
+            integerAt(range, 0, path + ".dayTime[" + meetingIndex + "].time[0]");
+        int endPeriod =
+            integerAt(range, 1, path + ".dayTime[" + meetingIndex + "].time[1]");
+        if (startPeriod < 1 || endPeriod < startPeriod || endPeriod > periodCount) {
+          throw new ImportException(path + ".dayTime[" + meetingIndex + "] has an invalid period range");
+        }
+        meetings.add(
+            new MeetingDraft(
+                day,
+                CourseMeetingEntity.MODE_PERIODS,
+                startPeriod,
+                endPeriod,
+                null,
+                null,
+                weeks,
+                firstString(dayTime, "teacher"),
+                firstString(dayTime, "location"),
+                firstString(dayTime, "remarks")));
+      } else if (rawTime instanceof JSONObject) {
+        JSONObject clockRange = (JSONObject) rawTime;
+        String start = firstString(clockRange, "classBeginTime", "startTime");
+        String end = firstString(clockRange, "classEndTime", "endTime");
+        if (start == null || end == null) {
+          throw new ImportException(path + ".dayTime[" + meetingIndex + "].time is invalid");
+        }
+        validateClockRange(start, end, path + ".dayTime[" + meetingIndex + "].time");
+        meetings.add(
+            new MeetingDraft(
+                day,
+                CourseMeetingEntity.MODE_CLOCK_RANGE,
+                null,
+                null,
+                start,
+                end,
+                weeks,
+                firstString(dayTime, "teacher"),
+                firstString(dayTime, "location"),
+                firstString(dayTime, "remarks")));
+      } else {
+        throw new ImportException(path + ".dayTime[" + meetingIndex + "].time is invalid");
+      }
+    }
+    return new CourseDraft(
+        name.trim(),
+        color,
+        credit,
+        category,
+        teacher,
+        location,
+        firstString(course, "remarks"),
+        meetings);
+  }
+
+  private static JSONObject firstObject(JSONObject object, String... keys) {
+    for (String key : keys) {
+      Object value = object.opt(key);
+      if (value instanceof JSONObject) return (JSONObject) value;
+    }
+    return null;
+  }
+
+  private static JSONArray firstArray(JSONObject object, String... keys) {
+    for (String key : keys) {
+      Object value = object.opt(key);
+      if (value instanceof JSONArray) return (JSONArray) value;
+    }
+    return null;
+  }
+
+  private static String firstString(JSONObject object, String... keys) {
+    for (String key : keys) {
+      String value = optionalString(object, key);
+      if (value != null) return value;
+    }
+    return null;
+  }
+
+  private static int firstInt(JSONObject object, String... keys) {
+    for (String key : keys) {
+      Object value = object.opt(key);
+      if (value != null && value != JSONObject.NULL) {
+        if (!(value instanceof Number)
+            || ((Number) value).doubleValue() != ((Number) value).intValue()) {
+          throw new ImportException(key + " must be an integer");
+        }
+        return ((Number) value).intValue();
+      }
+    }
+    throw new ImportException(keys[0] + " is required");
+  }
+
+  private static int integerAt(JSONArray array, int index, String path) throws JSONException {
+    Object value = array.get(index);
+    if (!(value instanceof Number)
+        || ((Number) value).doubleValue() != ((Number) value).intValue()) {
+      throw new ImportException(path + " must be an integer");
+    }
+    return ((Number) value).intValue();
+  }
+
   public long importJson(String json) {
     if (dao == null) throw new ImportException("Timetable store unavailable");
     ImportPreview preview = parse(json);
@@ -147,10 +382,22 @@ public final class TimetableJsonImportRepository {
             now);
     List<CourseEntity> courses = new ArrayList<>();
     List<PeriodEntity> periods = new ArrayList<>();
+    Map<Integer, PeriodDraft> labelsByNumber = new HashMap<>();
     for (PeriodDraft period : preview.periods) {
+      labelsByNumber.put(period.number, period);
+    }
+    for (TimetablePresetPeriodEntity presetPeriod : presetPeriods) {
+      PeriodDraft importedPeriod = labelsByNumber.get(presetPeriod.number);
       periods.add(
           new PeriodEntity(
-              0L, 0L, period.number, period.label, period.startTime, period.endTime, null, true));
+              0L,
+              0L,
+              presetPeriod.number,
+              importedPeriod == null ? null : importedPeriod.label,
+              presetPeriod.startTime,
+              presetPeriod.endTime,
+              null,
+              true));
     }
     List<List<CourseMeetingEntity>> meetings = new ArrayList<>();
     List<List<List<Integer>>> weeks = new ArrayList<>();
@@ -252,12 +499,18 @@ public final class TimetableJsonImportRepository {
     if (name == null || name.trim().isEmpty()) throw new ImportException("Name is required");
     String base = name.trim();
     Set<String> occupied = new HashSet<>();
+    String matchingName = null;
     if (existingNames != null) {
       for (String existing : existingNames) {
-        if (existing != null) occupied.add(existing.trim().toLowerCase(Locale.ROOT));
+        if (existing != null) {
+          String trimmed = existing.trim();
+          occupied.add(trimmed.toLowerCase(Locale.ROOT));
+          if (matchingName == null && trimmed.equalsIgnoreCase(base)) matchingName = trimmed;
+        }
       }
     }
-    if (!occupied.contains(base.toLowerCase(Locale.ROOT))) return base;
+    if (matchingName == null) return base;
+    base = matchingName;
     for (int suffix = 2; ; suffix++) {
       String candidate = base + " (" + suffix + ")";
       if (!occupied.contains(candidate.toLowerCase(Locale.ROOT))) return candidate;
@@ -400,8 +653,7 @@ public final class TimetableJsonImportRepository {
               || numericWeek != Math.rint(numericWeek)
               || numericWeek < 1
               || numericWeek > totalWeeks) {
-            throw new ImportException(
-                meetingPath + ".weeks[" + weekIndex + "] must be an integer");
+            throw new ImportException(meetingPath + ".weeks[" + weekIndex + "] must be an integer");
           }
           int week = ((Number) raw).intValue();
           if (!uniqueWeeks.add(week)) {

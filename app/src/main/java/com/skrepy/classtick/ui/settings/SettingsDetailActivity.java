@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -70,6 +71,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 public final class SettingsDetailActivity extends AppCompatActivity {
   static final String EXTRA_PRESET_ID = "timetable_preset_id";
@@ -103,6 +105,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private boolean bindingPageValues;
   private boolean savingChanges;
   private boolean firstResume = true;
+  private boolean externalActivityInFlight;
+  private boolean resumedWhileExternalActivityInFlight;
+  private boolean suppressNextResumeInvalidation;
 
   private TextView action;
   private ImageButton addFab;
@@ -156,8 +161,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     if (savedInstanceState != null) {
-      pendingExportTimetableId =
-          savedInstanceState.getLong(STATE_PENDING_EXPORT_TIMETABLE_ID, 0L);
+      pendingExportTimetableId = savedInstanceState.getLong(STATE_PENDING_EXPORT_TIMETABLE_ID, 0L);
     }
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     setContentView(R.layout.activity_settings_detail);
@@ -307,6 +311,17 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       firstResume = false;
       return;
     }
+    if (externalActivityInFlight) {
+      // Some Android versions resume the caller before delivering onActivityResult().
+      // Do not invalidate the transfer callback generation in that window.
+      resumedWhileExternalActivityInFlight = true;
+      return;
+    }
+    if (suppressNextResumeInvalidation) {
+      // Other Android versions deliver onActivityResult() before onResume().
+      suppressNextResumeInvalidation = false;
+      return;
+    }
     final int generation = uiCallbackGuard.nextGeneration();
     if (timetableListMode && !managingPresets && content != null) {
       renderPresetList();
@@ -357,7 +372,6 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       importRow.setClickable(true);
       importRow.setFocusable(true);
       importRow.setOnClickListener(view -> chooseJsonFile());
-      addClassReminderRow(content);
       addRow(content, R.string.settings_data_recycle, R.string.settings_detail_unavailable);
     } else {
       title.setText(R.string.settings_about);
@@ -366,15 +380,23 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void addClassReminderRow(LinearLayout target) {
-    LinearLayout row =
-        addRow(
-            target,
-            R.string.settings_data_class_reminder,
-            R.string.settings_data_class_reminder_loading);
-    TextView summaryView = (TextView) row.getChildAt(1);
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(0, dp(12), 0, 0);
+    LinearLayout labels = settingTextColumn();
+    labels.addView(settingHeading(R.string.settings_data_class_reminder));
+    TextView summaryView = settingSummary(R.string.settings_data_class_reminder_loading);
+    labels.addView(summaryView);
+    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+    ImageView arrow = new ImageView(this);
+    arrow.setImageResource(R.drawable.ic_arrow_right);
+    arrow.setColorFilter(themeAccentColor());
+    arrow.setContentDescription(getString(R.string.settings_data_class_reminder));
+    row.addView(arrow, new LinearLayout.LayoutParams(dp(32), dp(32)));
     row.setClickable(true);
     row.setFocusable(true);
     row.setOnClickListener(view -> showClassReminderDialog(summaryView));
+    target.addView(row);
 
     final int generation = uiCallbackGuard.nextGeneration();
     executor.execute(
@@ -394,8 +416,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void showClassReminderDialog(TextView summaryView) {
     int optionCount =
         (SchedulePreferences.MAX_CLASS_REMINDER_MINUTES
-                - SchedulePreferences.MIN_CLASS_REMINDER_MINUTES)
-            / SchedulePreferences.CLASS_REMINDER_MINUTE_STEP
+                    - SchedulePreferences.MIN_CLASS_REMINDER_MINUTES)
+                / SchedulePreferences.CLASS_REMINDER_MINUTE_STEP
             + 1;
     int[] values = new int[optionCount];
     String[] labels = new String[optionCount];
@@ -430,9 +452,20 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private void saveClassReminderMinutes(int minutes, TextView summaryView) {
     int normalized = SchedulePreferences.normalizeClassReminderMinutes(minutes);
     classReminderMinutes = normalized;
-    preferencesStore.writeClassReminderMinutes(normalized);
     updateClassReminderSummary(summaryView, normalized);
-    ClassReminderCoordinator.reschedule(getApplicationContext());
+    try {
+      executor.execute(
+          () -> {
+            try {
+              preferencesStore.writeClassReminderMinutesAndWait(normalized);
+              ClassReminderCoordinator.reschedule(getApplicationContext());
+            } catch (RuntimeException error) {
+              Log.e("SettingsDetailActivity", "Unable to save class reminder minutes", error);
+            }
+          });
+    } catch (RejectedExecutionException ignored) {
+      // The owning Activity may have already been destroyed.
+    }
   }
 
   private void updateClassReminderSummary(TextView summaryView, int minutes) {
@@ -460,7 +493,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   @Override
-  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+  public void onRequestPermissionsResult(
+      int requestCode, String[] permissions, int[] grantResults) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     if (requestCode == REQUEST_POST_NOTIFICATIONS) {
       notificationPermissionRequestInFlight = false;
@@ -653,6 +687,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
               interfaceShowCourseCategory = checked;
               preferencesStore.writeShowCourseCategory(checked);
             });
+    addClassReminderRow(card);
     return card;
   }
 
@@ -1090,7 +1125,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     intent.addCategory(Intent.CATEGORY_OPENABLE);
     intent.addFlags(
         Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-    startActivityForResult(intent, REQUEST_BACKGROUND_IMAGE);
+    startExternalActivityForResult(intent, REQUEST_BACKGROUND_IMAGE);
   }
 
   private void applyInterfaceBackgroundPreview() {
@@ -1149,34 +1184,57 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       names[index] = candidates.get(index).name;
     }
     final int[] selected = {0};
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.settings_data_export_choose)
-        .setSingleChoiceItems(names, 0, (dialog, which) -> selected[0] = which)
-        .setNegativeButton(R.string.settings_timetable_cancel, null)
-        .setPositiveButton(
-            R.string.settings_data_export_action,
-            (dialog, which) -> {
-              TimetableTransferController.ExportCandidate candidate = candidates.get(selected[0]);
-              pendingExportTimetableId = candidate.id;
-              Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-              intent.setType("application/json");
-              intent.addCategory(Intent.CATEGORY_OPENABLE);
-              intent.putExtra(Intent.EXTRA_TITLE, candidate.filename);
-              startActivityForResult(intent, REQUEST_EXPORT_JSON);
-            })
-        .show();
+    showStyledDialog(
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_data_export_choose)
+            .setSingleChoiceItems(names, 0, (dialog, which) -> selected[0] = which)
+            .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .setPositiveButton(
+                R.string.settings_data_export_action,
+                (dialog, which) -> {
+                  TimetableTransferController.ExportCandidate candidate =
+                      candidates.get(selected[0]);
+                  pendingExportTimetableId = candidate.id;
+                  Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                  intent.setType("application/json");
+                  intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.putExtra(Intent.EXTRA_TITLE, candidate.filename);
+                  startExternalActivityForResult(intent, REQUEST_EXPORT_JSON);
+                })
+            .create());
   }
 
   private void chooseJsonFile() {
     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-    intent.setType("application/json");
+    // Some document providers expose .json files as text/plain or octet-stream.
+    intent.setType("*/*");
+    intent.putExtra(
+        Intent.EXTRA_MIME_TYPES,
+        new String[] {"application/json", "text/plain", "application/octet-stream"});
     intent.addCategory(Intent.CATEGORY_OPENABLE);
-    startActivityForResult(intent, REQUEST_IMPORT_JSON);
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    startExternalActivityForResult(intent, REQUEST_IMPORT_JSON);
+  }
+
+  private void startExternalActivityForResult(Intent intent, int requestCode) {
+    externalActivityInFlight = true;
+    resumedWhileExternalActivityInFlight = false;
+    suppressNextResumeInvalidation = false;
+    try {
+      startActivityForResult(intent, requestCode);
+    } catch (RuntimeException error) {
+      externalActivityInFlight = false;
+      throw error;
+    }
   }
 
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
+    boolean resumedBeforeResult = resumedWhileExternalActivityInFlight;
+    externalActivityInFlight = false;
+    resumedWhileExternalActivityInFlight = false;
+    suppressNextResumeInvalidation = !resumedBeforeResult;
     final int generation = uiCallbackGuard.nextGeneration();
     if (requestCode == REQUEST_BACKGROUND_IMAGE
         && resultCode == RESULT_OK
@@ -1244,10 +1302,11 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                         postUi(
                             generation,
                             () ->
-                                new AlertDialog.Builder(SettingsDetailActivity.this)
-                                    .setMessage(R.string.settings_data_export_success)
-                                    .setPositiveButton(android.R.string.ok, null)
-                                    .show());
+                                showStyledDialog(
+                                    new AlertDialog.Builder(SettingsDetailActivity.this)
+                                        .setMessage(R.string.settings_data_export_success)
+                                        .setPositiveButton(android.R.string.ok, null)
+                                        .create()));
                       } catch (IOException | RuntimeException error) {
                         postUi(
                             generation,
@@ -1307,14 +1366,19 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private String readText(Uri uri) throws java.io.IOException {
     StringBuilder result = new StringBuilder();
-    try (InputStream stream = getContentResolver().openInputStream(uri);
+    InputStream stream = getContentResolver().openInputStream(uri);
+    if (stream == null) throw new java.io.IOException("Unable to open import file");
+    try (InputStream input = stream;
         BufferedReader reader =
             new BufferedReader(
-                new InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8))) {
+                new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
       String line;
       while ((line = reader.readLine()) != null) result.append(line).append('\n');
     }
-    return result.toString();
+    String text = result.toString();
+    // Remove the UTF-8 BOM emitted by some desktop editors. JSONObject does not
+    // accept it as whitespace at the beginning of a document.
+    return text.length() > 0 && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;
   }
 
   private Uri copyBackgroundImage(Uri source) throws IOException {
@@ -1380,18 +1444,19 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             preview.totalWeeks,
             preview.courses.size(),
             preview.periods.size());
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.settings_data_import_preview)
-        .setMessage(summary)
-        .setSingleChoiceItems(names, checked, (dialog, which) -> selected[0] = which)
-        .setNegativeButton(R.string.settings_timetable_cancel, null)
-        .setPositiveButton(
-            R.string.settings_data_import_action,
-            (dialog, which) -> {
-              TimetablePresetEntity preset = presets.get(selected[0]);
-              executeJsonImport(json, preview, preset.id);
-            })
-        .show();
+    showStyledDialog(
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_data_import_preview)
+            .setMessage(summary)
+            .setSingleChoiceItems(names, checked, (dialog, which) -> selected[0] = which)
+            .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .setPositiveButton(
+                R.string.settings_data_import_action,
+                (dialog, which) -> {
+                  TimetablePresetEntity preset = presets.get(selected[0]);
+                  executeJsonImport(json, preview, preset.id);
+                })
+            .create());
   }
 
   private void showV2ImportPreview(
@@ -1406,14 +1471,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
             preview.periods.size(),
             preview.presetName,
             getString(R.string.settings_data_import_duplicate_name));
-    new AlertDialog.Builder(this)
-        .setTitle(R.string.settings_data_import_preview)
-        .setMessage(summary)
-        .setNegativeButton(R.string.settings_timetable_cancel, null)
-        .setPositiveButton(
-            R.string.settings_data_import_action,
-            (dialog, which) -> executeJsonImport(json, preview))
-        .show();
+    showStyledDialog(
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_data_import_preview)
+            .setMessage(summary)
+            .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .setPositiveButton(
+                R.string.settings_data_import_action,
+                (dialog, which) -> executeJsonImport(json, preview))
+            .create());
   }
 
   private void executeJsonImport(
@@ -1435,12 +1501,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           preferencesStore.writeActiveTimetableIdAndWait(timetableId);
           postUi(
               generation,
-              () ->
-                  new AlertDialog.Builder(SettingsDetailActivity.this)
-                      .setMessage(R.string.settings_data_import_success)
-                      .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
-                      .setOnCancelListener(dialog -> finish())
-                      .show());
+              () -> {
+                showTransferStatus(getString(R.string.settings_data_import_success), true);
+                showStyledDialog(
+                    new AlertDialog.Builder(SettingsDetailActivity.this)
+                        .setMessage(R.string.settings_data_import_success)
+                        .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
+                        .setOnCancelListener(dialog -> finish())
+                        .create());
+              });
         } catch (RuntimeException error) {
           postUi(generation, () -> showError(importErrorMessage(error)));
         }
@@ -1842,6 +1911,8 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     error.setTag(THEME_MUTED_TAG);
     error.setTextColor(themeMutedColor());
     error.setTextSize(14);
+    error.setPadding(dp(16), dp(12), dp(16), dp(12));
+    error.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(20)));
     return error;
   }
 
@@ -2189,15 +2260,25 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void showError(String message) {
+    showTransferStatus(message, false);
+  }
+
+  private void showTransferStatus(String message, boolean success) {
     if (errorText == null && content != null) {
       errorText = errorTextView();
       content.addView(errorText, fullParams(8));
     }
-    if (errorText != null)
+    if (errorText != null) {
       errorText.setText(
           message == null || message.trim().isEmpty()
               ? getString(R.string.settings_timetable_invalid)
               : message);
+      errorText.setTextColor(success ? themeAccentColor() : themeMutedColor());
+      errorText.setVisibility(View.VISIBLE);
+      if (detailScroll != null) {
+        errorText.post(() -> detailScroll.fullScroll(View.FOCUS_DOWN));
+      }
+    }
   }
 
   private LinearLayout.LayoutParams fullParams(int topMargin) {
@@ -2243,6 +2324,28 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     if (titleView != null) {
       titleView.setTextColor(themeTextColor());
       titleView.setTextSize(20);
+    }
+    TextView messageView = dialog.findViewById(android.R.id.message);
+    if (messageView != null) {
+      messageView.setTextColor(themeTextColor());
+      messageView.setTextSize(15);
+    }
+    android.widget.ListView listView = dialog.getListView();
+    if (listView != null) {
+      for (int index = 0; index < listView.getChildCount(); index++) {
+        View child = listView.getChildAt(index);
+        if (child instanceof TextView) {
+          ((TextView) child).setTextColor(themeTextColor());
+        } else if (child instanceof android.view.ViewGroup) {
+          android.view.ViewGroup group = (android.view.ViewGroup) child;
+          for (int childIndex = 0; childIndex < group.getChildCount(); childIndex++) {
+            View nested = group.getChildAt(childIndex);
+            if (nested instanceof TextView) {
+              ((TextView) nested).setTextColor(themeTextColor());
+            }
+          }
+        }
+      }
     }
     for (int which :
         new int[] {

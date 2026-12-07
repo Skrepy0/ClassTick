@@ -3,6 +3,7 @@ package com.skrepy.classtick.data.settings;
 import com.skrepy.classtick.data.local.CourseEntity;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.MeetingWeekEntity;
+import com.skrepy.classtick.data.local.PeriodEntity;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.TimetableEntity;
 import com.skrepy.classtick.data.local.TimetablePresetEntity;
@@ -46,11 +47,21 @@ public final class TimetableJsonExportRepository {
     }
     TimetablePresetEntity preset = reader.findPresetById(timetable.presetId);
     if (preset == null) throw new ExportException("Timetable preset is unavailable");
+    List<TimetablePresetPeriodEntity> periods = new ArrayList<>();
+    List<PeriodEntity> timetablePeriods = reader.findPeriodsForTimetable(timetable.id);
+    if (timetablePeriods != null) {
+      for (PeriodEntity period : timetablePeriods) {
+        if (period == null) {
+          throw new ExportException("Timetable contains an invalid period");
+        }
+        periods.add(
+            new TimetablePresetPeriodEntity(
+                0L, preset.id, period.number, period.startTime, period.endTime));
+      }
+    }
+    if (periods.isEmpty()) periods = reader.findPresetPeriods(preset.id);
     return ExportSnapshot.from(
-        timetable,
-        preset,
-        reader.findPresetPeriods(preset.id),
-        reader.findCoursesWithMeetingsForTimetable(timetable.id));
+        timetable, preset, periods, reader.findCoursesWithMeetingsForTimetable(timetable.id));
   }
 
   private static void appendTimetable(StringBuilder json, ExportSnapshot snapshot) {
@@ -232,6 +243,10 @@ public final class TimetableJsonExportRepository {
 
     List<TimetablePresetPeriodEntity> findPresetPeriods(long presetId);
 
+    default List<PeriodEntity> findPeriodsForTimetable(long timetableId) {
+      return Collections.emptyList();
+    }
+
     List<ScheduleDao.CourseWithMeetings> findCoursesWithMeetingsForTimetable(long timetableId);
   }
 
@@ -255,6 +270,11 @@ public final class TimetableJsonExportRepository {
     @Override
     public List<TimetablePresetPeriodEntity> findPresetPeriods(long presetId) {
       return dao.findPresetPeriods(presetId);
+    }
+
+    @Override
+    public List<PeriodEntity> findPeriodsForTimetable(long timetableId) {
+      return dao.findPeriodsForTimetable(timetableId);
     }
 
     @Override

@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import com.skrepy.classtick.data.local.CourseEntity;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.MeetingWeekEntity;
+import com.skrepy.classtick.data.local.PeriodEntity;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.TimetableEntity;
 import com.skrepy.classtick.data.local.TimetablePresetEntity;
@@ -97,6 +98,46 @@ public class TimetableJsonExportRepositoryTest {
     assertTrue(json.contains("\"startPeriod\":1,\"endPeriod\":2"));
     assertTrue(json.contains("\"weeks\":[1,3]"));
     assertFalse(json.contains("\"id\""));
+  }
+
+  @Test
+  public void exportsTimetableSpecificPeriodsWhenPresent() {
+    TimetableJsonExportRepository.Reader reader =
+        new TimetableJsonExportRepository.Reader() {
+          @Override
+          public TimetableEntity findTimetableById(long timetableId) {
+            return minimalTimetable();
+          }
+
+          @Override
+          public TimetablePresetEntity findPresetById(long presetId) {
+            return minimalPreset();
+          }
+
+          @Override
+          public List<TimetablePresetPeriodEntity> findPresetPeriods(long presetId) {
+            return Collections.singletonList(
+                new TimetablePresetPeriodEntity(1L, 7L, 1, "08:00", "08:50"));
+          }
+
+          @Override
+          public List<PeriodEntity> findPeriodsForTimetable(long timetableId) {
+            return Collections.singletonList(
+                new PeriodEntity(2L, 41L, 1, null, "07:30", "08:20", null, true));
+          }
+
+          @Override
+          public List<ScheduleDao.CourseWithMeetings> findCoursesWithMeetingsForTimetable(
+              long timetableId) {
+            return Collections.emptyList();
+          }
+        };
+
+    String json = new TimetableJsonExportRepository(reader).exportJson(41L);
+
+    assertTrue(json.contains("\"startTime\":\"07:30\""));
+    assertTrue(json.contains("\"endTime\":\"08:20\""));
+    assertFalse(json.contains("\"startTime\":\"08:00\""));
   }
 
   @Test

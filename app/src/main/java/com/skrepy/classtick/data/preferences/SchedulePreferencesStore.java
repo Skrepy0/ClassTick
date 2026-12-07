@@ -327,6 +327,25 @@ public class SchedulePreferencesStore {
         SchedulePreferences.normalizeClassReminderMinutes(minutes));
   }
 
+  public void writeClassReminderMinutesAndWait(int minutes) {
+    int normalized = SchedulePreferences.normalizeClassReminderMinutes(minutes);
+    try {
+      update(
+          new Function2<Preferences, Continuation<? super Preferences>, Object>() {
+            @Override
+            public Object invoke(
+                Preferences preferences, Continuation<? super Preferences> continuation) {
+              MutablePreferences mutablePreferences = preferences.toMutablePreferences();
+              mutablePreferences.set(SchedulePreferences.CLASS_REMINDER_MINUTES, normalized);
+              return mutablePreferences.toPreferences();
+            }
+          });
+    } catch (Exception error) {
+      reportWriteFailure(error);
+      throw new IllegalStateException("Unable to persist class reminder minutes", error);
+    }
+  }
+
   public void close() {
     if (executorService != null) {
       executorService.shutdownNow();

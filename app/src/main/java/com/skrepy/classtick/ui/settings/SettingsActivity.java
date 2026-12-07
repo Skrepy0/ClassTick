@@ -68,7 +68,6 @@ public final class SettingsActivity extends AppCompatActivity {
     bindRow(R.id.settings_data_row, SECTION_DATA);
     bindRow(R.id.settings_about_row, SECTION_ABOUT);
     preferencesStore = new SchedulePreferencesStore(this);
-    loadThemeColor();
   }
 
   @Override

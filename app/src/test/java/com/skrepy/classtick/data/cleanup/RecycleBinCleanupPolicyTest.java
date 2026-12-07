@@ -20,10 +20,20 @@ public class RecycleBinCleanupPolicyTest {
   @Test
   public void schedulerUsesOneDailyWorkName() {
     assertEquals("recycle_bin_cleanup", RecycleBinWorkScheduler.WORK_NAME);
-    assertEquals(ExistingPeriodicWorkPolicy.KEEP, RecycleBinWorkScheduler.WORK_POLICY);
+    assertEquals(ExistingPeriodicWorkPolicy.UPDATE, RecycleBinWorkScheduler.WORK_POLICY);
     assertEquals(TimeUnit.DAYS.toMillis(1), RecycleBinWorkScheduler.INTERVAL_MILLIS);
     assertEquals(
         RecycleBinWorkScheduler.INTERVAL_MILLIS,
         RecycleBinWorkScheduler.buildDailyCleanupRequest().getWorkSpec().intervalDuration);
+  }
+
+  @Test
+  public void cleanupWaitsForIdleAndHealthyBatteryWithABatchingWindow() {
+    androidx.work.impl.model.WorkSpec spec =
+        RecycleBinWorkScheduler.buildDailyCleanupRequest().getWorkSpec();
+    assertTrue(spec.constraints.requiresDeviceIdle());
+    assertTrue(spec.constraints.requiresBatteryNotLow());
+    assertEquals(TimeUnit.HOURS.toMillis(12), spec.flexDuration);
+    assertEquals(TimeUnit.DAYS.toMillis(1), spec.initialDelay);
   }
 }

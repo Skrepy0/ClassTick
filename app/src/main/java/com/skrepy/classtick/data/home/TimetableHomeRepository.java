@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.skrepy.classtick.data.local.BuiltInPeriodDefinitions;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
+import com.skrepy.classtick.data.local.MeetingWeekEntity;
 import com.skrepy.classtick.data.local.PeriodEntity;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.TimetableEntity;
@@ -64,16 +65,15 @@ public final class TimetableHomeRepository {
         scheduleDao.findCoursesWithMeetingsForTimetable(timetable.id)) {
       for (ScheduleDao.MeetingWithWeeks meetingWithWeeks : courseWithMeetings.meetings) {
         if (includeAllWeeks) {
-          for (com.skrepy.classtick.data.local.MeetingWeekEntity week : meetingWithWeeks.weeks) {
-            ScheduleEntry entry =
-                toScheduleEntry(
-                    courseWithMeetings, meetingWithWeeks, week.weekNumber, periodsByNumber);
-            String key = buildVisualEntryKey(entry);
-            ScheduleEntry previous = mergedEntries.get(key);
-            if (previous == null
-                || (previous.weekNumber != weekNumber && week.weekNumber == weekNumber)) {
-              mergedEntries.put(key, entry);
-            }
+          Integer displayWeek = displayWeek(meetingWithWeeks.weeks, weekNumber);
+          if (displayWeek == null) continue;
+          ScheduleEntry entry =
+              toScheduleEntry(courseWithMeetings, meetingWithWeeks, displayWeek, periodsByNumber);
+          String key = buildVisualEntryKey(entry);
+          ScheduleEntry previous = mergedEntries.get(key);
+          if (previous == null
+              || (previous.weekNumber != weekNumber && displayWeek == weekNumber)) {
+            mergedEntries.put(key, entry);
           }
         } else {
           if (!containsWeek(meetingWithWeeks.weeks, weekNumber)) {
@@ -89,6 +89,17 @@ public final class TimetableHomeRepository {
     }
     return new TimetableHomeSnapshot(
         timetable, weekNumber, entries, presetPeriods, replacedPreferredTimetable);
+  }
+
+  @Nullable
+  static Integer displayWeek(List<MeetingWeekEntity> weeks, int currentWeek) {
+    if (weeks.isEmpty()) return null;
+    // Every week shares the same meeting data. Choose its week before allocating a display
+    // entry, instead of constructing and discarding one entry for every week in the semester.
+    for (MeetingWeekEntity week : weeks) {
+      if (week.weekNumber == currentWeek) return currentWeek;
+    }
+    return weeks.get(0).weekNumber;
   }
 
   static boolean didReplacePreferredTimetable(

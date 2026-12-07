@@ -449,6 +449,7 @@ public final class TimetableHomeRenderer {
   public enum RenderState {
     LOADING,
     EMPTY,
+    EMPTY_WEEK,
     ERROR,
     READY
   }

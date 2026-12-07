@@ -1,6 +1,8 @@
 package com.skrepy.classtick.data.reminders;
 
+import android.app.ActivityManager;
 import android.app.AlarmManager;
+import android.app.ApplicationExitInfo;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -28,6 +30,10 @@ public final class ClassReminderCoordinator {
   private static final String TAG = "ClassReminderCoordinator";
   private static final String ALARM_PREFS = "class_reminder_alarms";
   private static final String SCHEDULED_IDENTITIES = "scheduled_identity_keys";
+  private static final Object ALARM_LOCK = new Object();
+  private static long latestGeneration;
+  private static boolean processDiagnosticsLogged;
+  private long generation;
 
   private final Context context;
   private final ScheduleDao scheduleDao;
@@ -73,6 +79,20 @@ public final class ClassReminderCoordinator {
   }
 
   private void reschedule(@Nullable Runnable completion) {
+    Log.i(
+        TAG,
+        "Background access: manufacturer="
+            + Build.MANUFACTURER
+            + ", restricted="
+            + ClassReminderAccess.isBackgroundRestricted(context)
+            + ", batteryExempt="
+            + ClassReminderAccess.isBatteryExempt(context));
+    synchronized (ALARM_LOCK) {
+      generation = ++latestGeneration;
+    }
+    Log.i(
+        TAG,
+        "Reschedule requested: generation=" + generation + ", pid=" + android.os.Process.myPid());
     preferencesStore.readClassReminderMinutes(
         new SchedulePreferencesStore.ClassReminderMinutesCallback() {
           @Override
@@ -96,10 +116,18 @@ public final class ClassReminderCoordinator {
                           scheduleDao.findCoursesWithMeetingsForTimetable(timetable.id);
                       List<ClassReminderScheduler.Reminder> reminders =
                           scheduler.calculateReminders(timetable, courses, periods, leadMinutes);
+                      Log.i(
+                          TAG,
+                          "Rescheduling "
+                              + reminders.size()
+                              + " class reminders for timetable "
+                              + timetable.id
+                              + " with lead "
+                              + leadMinutes
+                              + " minutes");
                       replaceAlarms(reminders);
                     } catch (RuntimeException error) {
                       Log.e(TAG, "Unable to reschedule class reminders", error);
-                      replaceAlarms(Collections.emptyList());
                     } finally {
                       finish(completion);
                     }
@@ -108,7 +136,6 @@ public final class ClassReminderCoordinator {
                   @Override
                   public void onError(Throwable error) {
                     Log.e(TAG, "Unable to load active timetable", error);
-                    replaceAlarms(Collections.emptyList());
                     finish(completion);
                   }
                 });
@@ -117,7 +144,6 @@ public final class ClassReminderCoordinator {
           @Override
           public void onError(Throwable error) {
             Log.e(TAG, "Unable to load reminder preference", error);
-            replaceAlarms(Collections.emptyList());
             finish(completion);
           }
         });
@@ -129,6 +155,9 @@ public final class ClassReminderCoordinator {
   }
 
   public void cancelAll() {
+    synchronized (ALARM_LOCK) {
+      generation = ++latestGeneration;
+    }
     replaceAlarms(Collections.emptyList());
     preferencesStore.close();
   }
@@ -177,8 +206,23 @@ public final class ClassReminderCoordinator {
   }
 
   private void replaceAlarms(List<ClassReminderScheduler.Reminder> reminders) {
-    cancelPersistedAlarms();
+    synchronized (ALARM_LOCK) {
+      if (generation != latestGeneration) {
+        Log.d(
+            TAG,
+            "Skipping stale reschedule: generation=" + generation + ", latest=" + latestGeneration);
+        return;
+      }
+      replaceAlarmsLocked(reminders);
+    }
+  }
+
+  private void replaceAlarmsLocked(List<ClassReminderScheduler.Reminder> reminders) {
+    Set<String> previous =
+        new HashSet<>(alarmPreferences.getStringSet(SCHEDULED_IDENTITIES, Collections.emptySet()));
+    logProcessDiagnostics(previous);
     if (alarmManager == null || reminders == null || reminders.isEmpty()) {
+      cancelPersistedAlarms(previous);
       alarmPreferences.edit().putStringSet(SCHEDULED_IDENTITIES, Collections.emptySet()).apply();
       return;
     }
@@ -188,34 +232,138 @@ public final class ClassReminderCoordinator {
       try {
         PendingIntent pendingIntent = buildAlarmPendingIntent(reminder);
         scheduleAlarm(reminder.triggerAt.toEpochMilli(), pendingIntent);
+        cancelLegacyAlarm(reminder.identityKey);
+        Log.d(
+            TAG,
+            "Scheduled "
+                + reminder.identityKey
+                + " at "
+                + reminder.triggerAt.atZone(java.time.ZoneId.systemDefault()));
         scheduled.add(reminder.identityKey);
       } catch (RuntimeException error) {
         Log.e(TAG, "Unable to schedule class reminder", error);
+        if (previous.contains(reminder.identityKey)) scheduled.add(reminder.identityKey);
       }
     }
+    previous.removeAll(scheduled);
+    cancelPersistedAlarms(previous);
     alarmPreferences.edit().putStringSet(SCHEDULED_IDENTITIES, scheduled).apply();
+    Log.i(
+        TAG,
+        "Alarm replacement complete: registered="
+            + scheduled.size()
+            + ", removed="
+            + previous.size());
+  }
+
+  private void logProcessDiagnostics(Set<String> previous) {
+    // Called off the main thread under ALARM_LOCK, before replacement changes the evidence.
+    if (processDiagnosticsLogged) return;
+    processDiagnosticsLogged = true;
+    try {
+      int retained = 0;
+      for (String identity : previous) {
+        if (findAlarmPendingIntent(context, identity) != null) retained++;
+      }
+      Log.i(
+          TAG,
+          "Cold-process reminder evidence: pid="
+              + android.os.Process.myPid()
+              + ", persisted="
+              + previous.size()
+              + ", retainedPendingIntents="
+              + retained
+              + ". PendingIntent existence does not prove an alarm is still registered.");
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        ActivityManager activityManager = context.getSystemService(ActivityManager.class);
+        if (activityManager == null) return;
+        List<ApplicationExitInfo> exits =
+            activityManager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 3);
+        for (ApplicationExitInfo exit : exits) {
+          Log.i(
+              TAG,
+              "Previous process exit: pid="
+                  + exit.getPid()
+                  + ", timestamp="
+                  + java.time.Instant.ofEpochMilli(exit.getTimestamp())
+                      .atZone(java.time.ZoneId.systemDefault())
+                  + ", reason="
+                  + exit.getReason()
+                  + ", status="
+                  + exit.getStatus()
+                  + ", importance="
+                  + exit.getImportance());
+        }
+      }
+    } catch (RuntimeException error) {
+      // Diagnostic access must never prevent reminders from being registered.
+      Log.w(TAG, "Unable to inspect previous process/reminder state", error);
+    }
   }
 
   private void scheduleAlarm(long triggerAtMillis, PendingIntent pendingIntent) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+    // Android 11 and below do not gate exact alarms behind a runtime app-op.
+    // Prefer an exact idle-safe alarm there as well; using the inexact API on
+    // those versions can delay short lead times until the app is opened again.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
       try {
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+        /*
+         * ColorOS/Oplus can defer RTC_WAKEUP alarms while the app is frozen,
+         * even when setExactAndAllowWhileIdle() succeeds. AlarmClockInfo is
+         * the system's user-visible exact alarm path and is allowed to wake
+         * the device from idle. The notification itself is still delivered
+         * by ClassReminderReceiver; the show intent only handles tapping the
+         * system alarm indicator.
+         */
+        alarmManager.setAlarmClock(
+            new AlarmManager.AlarmClockInfo(triggerAtMillis, buildAlarmShowIntent()),
+            pendingIntent);
+        Log.d(
+            TAG,
+            "AlarmManager accepted AlarmClock: triggerAtMillis="
+                + triggerAtMillis
+                + ", inMillis="
+                + (triggerAtMillis - System.currentTimeMillis()));
         return;
       } catch (SecurityException error) {
-        Log.w(TAG, "Exact alarm permission unavailable; using inexact alarm", error);
+        Log.w(TAG, "AlarmClock exact permission unavailable; trying exact idle alarm", error);
+        try {
+          alarmManager.setExactAndAllowWhileIdle(
+              AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+          return;
+        } catch (SecurityException exactError) {
+          Log.w(TAG, "Exact alarm permission unavailable; using inexact alarm", exactError);
+        }
       }
     }
+    Log.w(
+        TAG,
+        "Exact alarm access is unavailable; scheduling an idle-safe inexact reminder. "
+            + "Grant SCHEDULE_EXACT_ALARM for precise short lead times.");
     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
   }
 
-  private void cancelPersistedAlarms() {
+  private PendingIntent buildAlarmShowIntent() {
+    Intent showIntent =
+        context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    if (showIntent == null) {
+      showIntent =
+          new Intent(Intent.ACTION_MAIN)
+              .setPackage(context.getPackageName())
+              .addCategory(Intent.CATEGORY_LAUNCHER);
+    }
+    showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    return PendingIntent.getActivity(
+        context, 0, showIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  private void cancelPersistedAlarms(Set<String> identities) {
     if (alarmManager == null) return;
-    Set<String> identities =
-        new HashSet<>(alarmPreferences.getStringSet(SCHEDULED_IDENTITIES, Collections.emptySet()));
     for (String identityKey : identities) {
       try {
-        alarmManager.cancel(buildAlarmPendingIntent(identityKey));
+        PendingIntent existing = findAlarmPendingIntent(context, identityKey);
+        if (existing != null) alarmManager.cancel(existing);
+        cancelLegacyAlarm(identityKey);
       } catch (RuntimeException error) {
         Log.e(TAG, "Unable to cancel class reminder", error);
       }
@@ -224,13 +372,14 @@ public final class ClassReminderCoordinator {
 
   private PendingIntent buildAlarmPendingIntent(ClassReminderScheduler.Reminder reminder) {
     Intent intent =
-        new Intent(context, ClassReminderReceiver.class)
-            .setAction(ClassReminderReceiver.ACTION_REMIND)
-            .setData(Uri.parse(pendingIntentData(reminder.identityKey)))
+        alarmIntent(context, reminder.identityKey)
             .putExtra(ReminderNotification.EXTRA_IDENTITY_KEY, reminder.identityKey)
             .putExtra(ReminderNotification.EXTRA_REQUEST_CODE, reminder.requestCode)
             .putExtra(ReminderNotification.EXTRA_COURSE_NAME, reminder.courseName)
             .putExtra(ReminderNotification.EXTRA_CLASS_START, reminder.classStart.toString())
+            .putExtra(
+                ClassReminderReceiver.EXTRA_TRIGGER_AT_MILLIS, reminder.triggerAt.toEpochMilli())
+            .putExtra(ClassReminderReceiver.EXTRA_REGISTERED_AT_MILLIS, System.currentTimeMillis())
             .putExtra(ReminderNotification.EXTRA_TEACHER, reminder.teacher)
             .putExtra(ReminderNotification.EXTRA_LOCATION, reminder.location);
     return PendingIntent.getBroadcast(
@@ -240,16 +389,32 @@ public final class ClassReminderCoordinator {
         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
   }
 
-  private PendingIntent buildAlarmPendingIntent(String identityKey) {
-    Intent intent =
-        new Intent(context, ClassReminderReceiver.class)
-            .setAction(ClassReminderReceiver.ACTION_REMIND)
-            .setData(Uri.parse(pendingIntentData(identityKey)));
+  @Nullable
+  static PendingIntent findAlarmPendingIntent(Context context, String identityKey) {
     return PendingIntent.getBroadcast(
         context,
         requestCodeForIdentity(identityKey),
-        intent,
-        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        alarmIntent(context, identityKey),
+        PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  static Intent alarmIntent(Context context, String identityKey) {
+    // Time-sensitive alarm broadcasts must not wait in the cached-process queue.
+    return new Intent(context, ClassReminderReceiver.class)
+        .setAction(ClassReminderReceiver.ACTION_REMIND)
+        .setData(Uri.parse(pendingIntentData(identityKey)))
+        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+  }
+
+  private void cancelLegacyAlarm(String identityKey) {
+    // UPDATE_CURRENT replaces extras, but does not upgrade an existing Intent's flags.
+    PendingIntent legacy =
+        PendingIntent.getBroadcast(
+            context,
+            requestCodeForIdentity(identityKey),
+            alarmIntent(context, identityKey).setAction(ClassReminderReceiver.ACTION_REMIND_LEGACY),
+            PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+    if (legacy != null) alarmManager.cancel(legacy);
   }
 
   private static int requestCodeForIdentity(String identityKey) {

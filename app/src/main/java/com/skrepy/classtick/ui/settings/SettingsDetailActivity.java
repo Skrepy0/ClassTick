@@ -1,7 +1,9 @@
 package com.skrepy.classtick.ui.settings;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -15,6 +17,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
@@ -27,6 +30,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -44,6 +48,7 @@ import androidx.core.os.LocaleListCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import com.skrepy.classtick.AppExecutors;
 import com.skrepy.classtick.R;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.ScheduleDatabase;
@@ -51,10 +56,12 @@ import com.skrepy.classtick.data.local.TimetablePresetEntity;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferences;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
+import com.skrepy.classtick.data.reminders.ClassReminderAccess;
 import com.skrepy.classtick.data.reminders.ClassReminderCoordinator;
 import com.skrepy.classtick.data.settings.TimetableJsonImportRepository;
 import com.skrepy.classtick.data.settings.TimetablePresetRepository;
 import com.skrepy.classtick.data.settings.TimetableTransferController;
+import com.skrepy.classtick.ui.common.BackgroundImageLoader;
 import com.skrepy.classtick.ui.common.KeyboardVisibilityHelper;
 import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import java.io.BufferedReader;
@@ -70,7 +77,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
 public final class SettingsDetailActivity extends AppCompatActivity {
@@ -91,7 +97,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private TimetableTransferController transferController;
   private ScheduleDao scheduleDao;
   private long pendingExportTimetableId;
-  private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private final ExecutorService executor = AppExecutors.newSerialExecutor();
   private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
   private KeyboardVisibilityHelper keyboardVisibilityHelper;
   private LinearLayout content;
@@ -145,8 +151,13 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private boolean bindingInterfaceSettings;
   private int classReminderMinutes = SchedulePreferences.DEFAULT_CLASS_REMINDER_MINUTES;
   private boolean notificationPermissionRequestInFlight;
+  private boolean exactAlarmPermissionRequestPending;
+  private boolean exactAlarmSettingsOpened;
+  private boolean reminderAccessSettingsOpened;
+  private TextView reminderAccessSummary;
   private View interfaceThemeSwatch;
   private ImageView interfaceBackgroundPreview;
+  private BackgroundImageLoader interfaceBackgroundLoader;
   private SeekBar interfaceBlurSeekBar;
   private SeekBar interfaceOpacitySeekBar;
   private TextView interfaceBlurValue;
@@ -311,6 +322,15 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       firstResume = false;
       return;
     }
+    if (exactAlarmSettingsOpened) {
+      exactAlarmSettingsOpened = false;
+      ClassReminderCoordinator.reschedule(getApplicationContext());
+    }
+    if (reminderAccessSettingsOpened) {
+      reminderAccessSettingsOpened = false;
+      ClassReminderCoordinator.reschedule(getApplicationContext());
+    }
+    refreshReminderAccessSummary();
     if (externalActivityInFlight) {
       // Some Android versions resume the caller before delivering onActivityResult().
       // Do not invalidate the transfer callback generation in that window.
@@ -372,11 +392,78 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       importRow.setClickable(true);
       importRow.setFocusable(true);
       importRow.setOnClickListener(view -> chooseJsonFile());
-      addRow(content, R.string.settings_data_recycle, R.string.settings_detail_unavailable);
     } else {
-      title.setText(R.string.settings_about);
-      addRow(content, R.string.settings_about_version, R.string.settings_about_summary);
+      renderAbout();
     }
+  }
+
+  private void renderAbout() {
+    title.setText(R.string.settings_about);
+    String version = "—";
+    try {
+      version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+    } catch (PackageManager.NameNotFoundException error) {
+      Log.w("SettingsDetailActivity", "Unable to read app version", error);
+    }
+    addAboutRow(
+        R.string.app_name,
+        getString(R.string.settings_about_version, version),
+        R.drawable.ic_info,
+        null);
+    addAboutRow(
+        R.string.settings_about_author, getString(R.string.settings_about_author_name),
+        R.drawable.ic_person, getString(R.string.settings_about_author_url));
+    addAboutRow(
+        R.string.settings_about_repository, getString(R.string.settings_about_repository_url),
+        R.drawable.ic_data, getString(R.string.settings_about_repository_url));
+    addAboutRow(
+        R.string.settings_about_issues, getString(R.string.settings_about_issues_url),
+        R.drawable.ic_note, getString(R.string.settings_about_issues_url));
+    addAboutRow(
+        R.string.settings_about_license,
+        getString(R.string.settings_about_license_name),
+        R.drawable.ic_info,
+        null);
+  }
+
+  private void addAboutRow(int titleRes, String summary, int iconRes, String url) {
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(72));
+    row.setPadding(dp(16), dp(12), dp(16), dp(12));
+    row.setBackground(createRoundedColorBackground(themeSurfaceColor(), dp(28)));
+    row.setTag(THEME_SURFACE_TAG);
+    ImageView icon = new ImageView(this);
+    icon.setImageResource(iconRes);
+    icon.setColorFilter(Color.BLACK);
+    icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+    iconParams.rightMargin = dp(16);
+    row.addView(icon, iconParams);
+    LinearLayout labels = settingTextColumn();
+    labels.addView(settingHeading(titleRes));
+    TextView description = settingValueText();
+    description.setText(summary);
+    labels.addView(description);
+    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+    if (url != null) {
+      ImageView arrow = new ImageView(this);
+      arrow.setImageResource(R.drawable.ic_arrow_right);
+      arrow.setColorFilter(Color.BLACK);
+      arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      row.addView(arrow, new LinearLayout.LayoutParams(dp(24), dp(24)));
+      row.setClickable(true);
+      row.setFocusable(true);
+      row.setOnClickListener(
+          view -> {
+            try {
+              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (android.content.ActivityNotFoundException error) {
+              showError(getString(R.string.settings_about_open_failed));
+            }
+          });
+    }
+    content.addView(row, fullParams(8));
   }
 
   private void addClassReminderRow(LinearLayout target) {
@@ -414,50 +501,206 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   }
 
   private void showClassReminderDialog(TextView summaryView) {
-    int optionCount =
-        (SchedulePreferences.MAX_CLASS_REMINDER_MINUTES
-                    - SchedulePreferences.MIN_CLASS_REMINDER_MINUTES)
-                / SchedulePreferences.CLASS_REMINDER_MINUTE_STEP
-            + 1;
-    int[] values = new int[optionCount];
-    String[] labels = new String[optionCount];
-    int selectedIndex = 0;
-    for (int index = 0; index < optionCount; index++) {
-      int minutes =
-          SchedulePreferences.MIN_CLASS_REMINDER_MINUTES
-              + index * SchedulePreferences.CLASS_REMINDER_MINUTE_STEP;
-      values[index] = minutes;
-      labels[index] =
-          minutes == 0
-              ? getString(R.string.settings_data_class_reminder_option_off)
-              : getString(R.string.settings_data_class_reminder_option_minutes, minutes);
-      if (minutes == classReminderMinutes) selectedIndex = index;
-    }
+    int normalized = SchedulePreferences.normalizeClassReminderMinutes(classReminderMinutes);
+    final NumberPicker hours = createReminderNumberPicker(0, 2, normalized / 60);
+    final NumberPicker minutes = createReminderNumberPicker(0, 59, normalized % 60);
+    updateReminderMinuteRange(hours, minutes);
+    hours.setOnValueChangedListener(
+        (picker, oldValue, newValue) -> {
+          refreshReminderNumberPickerText(picker);
+          updateReminderMinuteRange(hours, minutes);
+        });
+    minutes.setOnValueChangedListener(
+        (picker, oldValue, newValue) -> {
+          refreshReminderNumberPickerText(picker);
+          updateReminderMinuteRange(hours, minutes);
+        });
+
+    LinearLayout pickerRow = new LinearLayout(this);
+    pickerRow.setOrientation(LinearLayout.HORIZONTAL);
+    pickerRow.setGravity(Gravity.CENTER);
+    pickerRow.setPadding(dp(12), dp(12), dp(12), dp(8));
+    pickerRow.setBackground(createRoundedColorBackground(themeInputColor(), dp(20)));
+    pickerRow.addView(
+        reminderPickerColumn(hours, R.string.settings_data_class_reminder_hours),
+        new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout separatorColumn = new LinearLayout(this);
+    separatorColumn.setOrientation(LinearLayout.VERTICAL);
+    separatorColumn.setGravity(Gravity.TOP);
+    TextView separator = new TextView(this);
+    separator.setText(":");
+    separator.setTextColor(themeTextColor());
+    separator.setTextSize(21);
+    separator.setIncludeFontPadding(false);
+    separator.setGravity(Gravity.CENTER);
+    // Keep the glyph on the wheel's center line. Its font metrics already make
+    // it sit slightly lower visually, so an upward translation is incorrect.
+    separator.setTranslationY(dp(4));
+    separatorColumn.addView(separator, new LinearLayout.LayoutParams(dp(24), dp(112)));
+    pickerRow.addView(separatorColumn, new LinearLayout.LayoutParams(dp(24), dp(140)));
+    pickerRow.addView(
+        reminderPickerColumn(minutes, R.string.settings_data_class_reminder_minutes),
+        new LinearLayout.LayoutParams(0, -2, 1f));
 
     AlertDialog dialog =
         new AlertDialog.Builder(this)
             .setTitle(R.string.settings_data_class_reminder_dialog_title)
-            .setSingleChoiceItems(
-                labels,
-                selectedIndex,
-                (dialogInterface, which) -> {
-                  saveClassReminderMinutes(values[which], summaryView);
-                  dialogInterface.dismiss();
-                })
+            .setView(pickerRow)
             .setNegativeButton(R.string.settings_timetable_cancel, null)
+            .setNeutralButton(
+                R.string.settings_data_class_reminder_option_off,
+                (dialogInterface, which) -> saveClassReminderMinutes(0, summaryView))
+            .setPositiveButton(
+                R.string.settings_timetable_confirm,
+                (dialogInterface, which) ->
+                    saveClassReminderMinutes(
+                        hours.getValue() * 60 + minutes.getValue(), summaryView))
             .create();
     showStyledDialog(dialog);
+  }
+
+  private NumberPicker createReminderNumberPicker(int min, int max, int value) {
+    NumberPicker picker = new ReminderNumberPicker(this);
+    picker.setMinValue(min);
+    picker.setMaxValue(max);
+    picker.setWrapSelectorWheel(false);
+    picker.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
+    picker.setFormatter(
+        selectedValue -> String.format(java.util.Locale.ROOT, "%02d", selectedValue));
+    int clamped = Math.max(min, Math.min(max, value));
+    picker.setValue(clamped);
+    // NumberPicker can skip refreshing its input text when the initial value is
+    // already the default minimum, which leaves the first "00" blank. Nudge
+    // the value once and restore it so the initial wheel is always populated.
+    if (max > min) {
+      int nudge = clamped < max ? clamped + 1 : clamped - 1;
+      picker.setValue(nudge);
+      picker.setValue(clamped);
+    }
+    picker.setBackground(createRoundedColorBackground(themeInputColor(), dp(16)));
+    picker.post(() -> refreshReminderNumberPickerText(picker));
+    return picker;
+  }
+
+  private void refreshReminderNumberPickerText(NumberPicker picker) {
+    View input = findReminderPickerInput(picker);
+    if (input instanceof EditText) {
+      EditText editText = (EditText) input;
+      editText.setText(String.format(java.util.Locale.ROOT, "%02d", picker.getValue()));
+      editText.setSelection(editText.length());
+      editText.setTextColor(themeTextColor());
+      editText.setGravity(Gravity.CENTER);
+      editText.setIncludeFontPadding(false);
+      editText.setCursorVisible(false);
+    }
+  }
+
+  @androidx.annotation.Nullable
+  private View findReminderPickerInput(View view) {
+    if (view instanceof EditText) return view;
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup group = (android.view.ViewGroup) view;
+      for (int index = 0; index < group.getChildCount(); index++) {
+        View input = findReminderPickerInput(group.getChildAt(index));
+        if (input != null) return input;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * AOSP NumberPicker normally renders the selected value through its internal EditText. Some
+   * device builds leave that EditText empty for the minimum value, so keep the standard wheel but
+   * draw the missing two-digit value as a last-resort fallback.
+   */
+  private final class ReminderNumberPicker extends NumberPicker {
+    private final Paint fallbackTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    ReminderNumberPicker(Context context) {
+      super(context);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+      super.onAttachedToWindow();
+      // The internal EditText is guaranteed to exist after attachment on
+      // vendor NumberPicker implementations that create it lazily.
+      post(() -> refreshReminderNumberPickerText(this));
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+      super.onDraw(canvas);
+      View input = findReminderPickerInput(this);
+      if (input instanceof EditText) {
+        EditText editText = (EditText) input;
+        String expected = String.format(java.util.Locale.ROOT, "%02d", getValue());
+        if (!expected.contentEquals(editText.getText())) {
+          editText.setText(expected);
+          editText.setSelection(editText.length());
+        }
+        editText.setTextColor(themeTextColor());
+      }
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+      // NumberPicker draws its internal EditText after onDraw(). If a device
+      // build leaves the minimum value blank, drawing the fallback in onDraw()
+      // gets covered by that empty child. Draw it after children instead.
+      super.dispatchDraw(canvas);
+      View input = findReminderPickerInput(this);
+      String expected = String.format(java.util.Locale.ROOT, "%02d", getValue());
+      boolean inputBlank =
+          !(input instanceof EditText)
+              || ((EditText) input).getText() == null
+              || !expected.contentEquals(((EditText) input).getText());
+      if (!inputBlank) return;
+      fallbackTextPaint.setColor(themeTextColor());
+      fallbackTextPaint.setTextSize(22f * getResources().getDisplayMetrics().scaledDensity);
+      fallbackTextPaint.setTextAlign(Paint.Align.CENTER);
+      Paint.FontMetrics metrics = fallbackTextPaint.getFontMetrics();
+      float baseline = getHeight() / 2f - (metrics.ascent + metrics.descent) / 2f;
+      canvas.drawText(expected, getWidth() / 2f, baseline, fallbackTextPaint);
+    }
+  }
+
+  private LinearLayout reminderPickerColumn(NumberPicker picker, int labelRes) {
+    LinearLayout column = new LinearLayout(this);
+    column.setOrientation(LinearLayout.VERTICAL);
+    column.setGravity(Gravity.CENTER);
+    column.addView(picker, new LinearLayout.LayoutParams(-1, dp(112)));
+    TextView label = new TextView(this);
+    label.setText(labelRes);
+    label.setTextColor(themeMutedColor());
+    label.setTextSize(13);
+    label.setGravity(Gravity.CENTER);
+    column.addView(label, new LinearLayout.LayoutParams(-1, dp(28)));
+    return column;
+  }
+
+  private void updateReminderMinuteRange(NumberPicker hours, NumberPicker minutes) {
+    int maxMinutes =
+        hours.getValue() >= SchedulePreferences.MAX_CLASS_REMINDER_MINUTES / 60
+            ? SchedulePreferences.MAX_CLASS_REMINDER_MINUTES % 60
+            : 59;
+    if (minutes.getValue() > maxMinutes) minutes.setValue(maxMinutes);
   }
 
   private void saveClassReminderMinutes(int minutes, TextView summaryView) {
     int normalized = SchedulePreferences.normalizeClassReminderMinutes(minutes);
     classReminderMinutes = normalized;
+    exactAlarmPermissionRequestPending =
+        normalized > SchedulePreferences.MIN_CLASS_REMINDER_MINUTES;
     updateClassReminderSummary(summaryView, normalized);
+    maybeRequestExactAlarmPermission();
     try {
       executor.execute(
           () -> {
             try {
               preferencesStore.writeClassReminderMinutesAndWait(normalized);
+              Log.i(
+                  "SettingsDetailActivity", "Reminder lead time persisted: minutes=" + normalized);
               ClassReminderCoordinator.reschedule(getApplicationContext());
             } catch (RuntimeException error) {
               Log.e("SettingsDetailActivity", "Unable to save class reminder minutes", error);
@@ -468,13 +711,138 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     }
   }
 
+  private void maybeRequestExactAlarmPermission() {
+    if (notificationPermissionRequestInFlight) return;
+    if (!exactAlarmPermissionRequestPending) {
+      return;
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      exactAlarmPermissionRequestPending = false;
+      return;
+    }
+    AlarmManager alarmManager = getSystemService(AlarmManager.class);
+    if (alarmManager == null || alarmManager.canScheduleExactAlarms()) {
+      exactAlarmPermissionRequestPending = false;
+      return;
+    }
+    exactAlarmPermissionRequestPending = false;
+    try {
+      Intent intent =
+          new Intent(
+              Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+              Uri.parse("package:" + getPackageName()));
+      exactAlarmSettingsOpened = true;
+      startActivity(intent);
+    } catch (RuntimeException error) {
+      // Some vendor builds do not expose the exact-alarm settings screen.
+      // The coordinator still falls back to an idle-safe inexact alarm.
+      exactAlarmSettingsOpened = false;
+      Log.w("SettingsDetailActivity", "Unable to open exact alarm settings", error);
+    }
+  }
+
+  private void addReminderAccessRow(LinearLayout parent) {
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(0, dp(12), 0, 0);
+    LinearLayout labels = settingTextColumn();
+    labels.addView(settingHeading(R.string.settings_reminder_background));
+    reminderAccessSummary = settingSummary(R.string.settings_reminder_background_check);
+    labels.addView(reminderAccessSummary);
+    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+    ImageView arrow = new ImageView(this);
+    arrow.setImageResource(R.drawable.ic_arrow_right);
+    arrow.setColorFilter(Color.BLACK);
+    row.addView(arrow, new LinearLayout.LayoutParams(dp(32), dp(32)));
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setOnClickListener(
+        view ->
+            new AlertDialog.Builder(this)
+                .setTitle(R.string.settings_reminder_background)
+                .setItems(
+                    new String[] {
+                      getString(R.string.settings_reminder_notification_access),
+                      getString(R.string.settings_reminder_exact_access),
+                      getString(R.string.settings_reminder_battery_access),
+                      getString(R.string.settings_reminder_app_access)
+                    },
+                    (dialog, which) -> openReminderAccessSettings(which))
+                .setNegativeButton(R.string.settings_timetable_cancel, null)
+                .show());
+    parent.addView(row);
+    refreshReminderAccessSummary();
+  }
+
+  private void refreshReminderAccessSummary() {
+    if (reminderAccessSummary == null) return;
+    Log.i(
+        "SettingsDetailActivity",
+        "Reminder access refreshed: backgroundRestricted="
+            + ClassReminderAccess.isBackgroundRestricted(this)
+            + ", batteryExempt="
+            + ClassReminderAccess.isBatteryExempt(this));
+    if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+      reminderAccessSummary.setText(R.string.settings_reminder_notifications_blocked);
+      return;
+    }
+    AlarmManager alarms = getSystemService(AlarmManager.class);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        && alarms != null
+        && !alarms.canScheduleExactAlarms()) {
+      reminderAccessSummary.setText(R.string.settings_reminder_exact_blocked);
+      return;
+    }
+    reminderAccessSummary.setText(
+        ClassReminderAccess.isBackgroundRestricted(this)
+            ? R.string.settings_reminder_background_restricted
+            : ClassReminderAccess.isBatteryExempt(this)
+                ? R.string.settings_reminder_background_exempt
+                : R.string.settings_reminder_background_optimized);
+  }
+
+  private void openReminderAccessSettings(int access) {
+    Intent intent;
+    if (access == 0) {
+      intent =
+          new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+              .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+    } else if (access == 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      intent =
+          new Intent(
+              Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+              Uri.parse("package:" + getPackageName()));
+    } else if (access == 2 && !ClassReminderAccess.isBatteryExempt(this)) {
+      intent =
+          new Intent(
+              Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+              Uri.parse("package:" + getPackageName()));
+    } else {
+      intent =
+          new Intent(
+              Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+              Uri.parse("package:" + getPackageName()));
+    }
+    try {
+      reminderAccessSettingsOpened = true;
+      startActivity(intent);
+    } catch (RuntimeException error) {
+      Log.w("SettingsDetailActivity", "Unable to open reminder access settings", error);
+      reminderAccessSettingsOpened = false;
+      if (access != 3) openReminderAccessSettings(3);
+    }
+  }
+
   private void updateClassReminderSummary(TextView summaryView, int minutes) {
     classReminderMinutes = SchedulePreferences.normalizeClassReminderMinutes(minutes);
     if (classReminderMinutes == SchedulePreferences.MIN_CLASS_REMINDER_MINUTES) {
       summaryView.setText(R.string.settings_data_class_reminder_off);
     } else {
       summaryView.setText(
-          getString(R.string.settings_data_class_reminder_summary, classReminderMinutes));
+          getString(
+              R.string.settings_data_class_reminder_summary,
+              classReminderMinutes / 60,
+              classReminderMinutes % 60));
     }
     requestNotificationPermissionIfNeeded(classReminderMinutes);
   }
@@ -498,6 +866,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     if (requestCode == REQUEST_POST_NOTIFICATIONS) {
       notificationPermissionRequestInFlight = false;
+      maybeRequestExactAlarmPermission();
     }
   }
 
@@ -688,6 +1057,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
               preferencesStore.writeShowCourseCategory(checked);
             });
     addClassReminderRow(card);
+    addReminderAccessRow(card);
     return card;
   }
 
@@ -1130,13 +1500,14 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void applyInterfaceBackgroundPreview() {
     if (interfaceBackgroundPreview == null) return;
-    if (interfaceBackgroundUri == null || interfaceBackgroundUri.trim().isEmpty()) {
-      interfaceBackgroundPreview.setImageDrawable(null);
-      interfaceBackgroundPreview.setVisibility(View.GONE);
+    if (interfaceBackgroundLoader == null) {
+      interfaceBackgroundLoader = new BackgroundImageLoader(interfaceBackgroundPreview, this);
+    }
+    if (interfaceBackgroundOpacity <= 0) {
+      interfaceBackgroundLoader.load(null);
       return;
     }
     try {
-      interfaceBackgroundPreview.setImageURI(Uri.parse(interfaceBackgroundUri));
       interfaceBackgroundPreview.setAlpha(interfaceBackgroundOpacity / 100f);
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
         float radius = interfaceBackgroundBlur * getResources().getDisplayMetrics().density;
@@ -1146,7 +1517,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                 : android.graphics.RenderEffect.createBlurEffect(
                     radius, radius, android.graphics.Shader.TileMode.CLAMP));
       }
-      interfaceBackgroundPreview.setVisibility(View.VISIBLE);
+      interfaceBackgroundLoader.load(interfaceBackgroundUri);
     } catch (RuntimeException error) {
       interfaceBackgroundPreview.setVisibility(View.GONE);
     }
@@ -1267,6 +1638,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
                 generation,
                 () -> {
                   interfaceBackgroundUri = finalStoredUri;
+                  if (interfaceBackgroundLoader != null) interfaceBackgroundLoader.invalidate();
                   preferencesStore.writeBackgroundUri(interfaceBackgroundUri);
                   applyInterfaceBackgroundPreview();
                 });
@@ -1566,8 +1938,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           displayPresetList(displayedPresets, displayedPeriodCounts);
         });
     content.removeAllViews();
-    errorText = errorTextView();
-    content.addView(errorText, fullParams(4));
+    errorText = null;
     final int generation = uiCallbackGuard.nextGeneration();
     listLoadGeneration = generation;
     executor.execute(
@@ -1617,12 +1988,9 @@ public final class SettingsDetailActivity extends AppCompatActivity {
     selectAllCheck.setEnabled(!selectablePresetIds.isEmpty());
     selectionCount.setText(
         getString(R.string.settings_timetable_selection_count, selectedPresetIds.size()));
-    errorText = errorTextView();
-    content.addView(errorText, fullParams(4));
-    if (pendingListError != null) {
-      errorText.setText(pendingListError);
-      pendingListError = null;
-    }
+    errorText = null;
+    String listError = pendingListError;
+    pendingListError = null;
     List<TimetablePresetListRenderer.Row> rows =
         TimetablePresetListRenderer.render(
             presets, periodCounts, referencedPresetIds, selectedPresetIds, managingPresets);
@@ -1630,6 +1998,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
       TimetablePresetEntity preset = findPreset(presets, row.id);
       if (preset != null) addPresetCard(preset, row);
     }
+    if (listError != null) showTransferStatus(listError, false);
   }
 
   private TimetablePresetEntity findPreset(List<TimetablePresetEntity> presets, long id) {
@@ -2380,6 +2749,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   @Override
   protected void onDestroy() {
     uiCallbackGuard.destroy();
+    if (interfaceBackgroundLoader != null) interfaceBackgroundLoader.close();
     if (keyboardVisibilityHelper != null) keyboardVisibilityHelper.detachFocusListener();
     executor.shutdownNow();
     if (preferencesStore != null) preferencesStore.close();

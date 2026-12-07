@@ -7,7 +7,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -33,6 +32,7 @@ import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import com.skrepy.classtick.data.preferences.SchedulePreferencesStore;
 import com.skrepy.classtick.data.reminders.ClassReminderCoordinator;
+import com.skrepy.classtick.ui.common.BackgroundImageLoader;
 import com.skrepy.classtick.ui.common.UiCallbackGuard;
 import com.skrepy.classtick.ui.home.CourseDetailSheetController;
 import com.skrepy.classtick.ui.home.TimetableHomeRenderer;
@@ -63,6 +63,7 @@ public class MainActivity extends AppCompatActivity {
   private TextView errorMessage;
   private View showAllCoursesButton;
   private ImageView backgroundImage;
+  private BackgroundImageLoader backgroundImageLoader;
   private View mainRoot;
   private SchedulePreferencesStore preferencesStore;
   private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
@@ -99,7 +100,6 @@ public class MainActivity extends AppCompatActivity {
     getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.settings_background));
     getWindow().setNavigationBarColor(ContextCompat.getColor(this, R.color.settings_background));
     RecycleBinWorkScheduler.enqueueDailyCleanup(this);
-    ClassReminderCoordinator.reschedule(getApplicationContext());
 
     timetableName = findViewById(R.id.home_timetable_name);
     weekLabel = findViewById(R.id.home_week_label);
@@ -121,8 +121,8 @@ public class MainActivity extends AppCompatActivity {
     errorMessage = findViewById(R.id.home_error_message);
     showAllCoursesButton = findViewById(R.id.home_show_all_courses);
     backgroundImage = findViewById(R.id.home_background_image);
+    backgroundImageLoader = new BackgroundImageLoader(backgroundImage, this);
     preferencesStore = new SchedulePreferencesStore(this);
-    loadInterfaceSettings();
 
     viewModel =
         new ViewModelProvider(this, TimetableHomeViewModel.factory(this))
@@ -154,7 +154,6 @@ public class MainActivity extends AppCompatActivity {
         });
     findViewById(R.id.home_overflow).setOnClickListener(this::showOverflowMenu);
     viewModel.getUiState().observe(this, this::render);
-    viewModel.load();
 
     ViewCompat.setOnApplyWindowInsetsListener(
         findViewById(R.id.main),
@@ -170,9 +169,6 @@ public class MainActivity extends AppCompatActivity {
     super.onResume();
     loadInterfaceSettings();
     ClassReminderCoordinator.reschedule(getApplicationContext());
-    if (viewModel != null) {
-      viewModel.load();
-    }
   }
 
   @Override
@@ -293,7 +289,17 @@ public class MainActivity extends AppCompatActivity {
           }
 
           @Override
-          public void onError(Throwable error) {}
+          public void onError(Throwable error) {
+            runOnUiThread(
+                () -> {
+                  if (uiCallbackGuard.accepts(generation)
+                      && !isFinishing()
+                      && !isDestroyed()
+                      && viewModel != null) {
+                    viewModel.load();
+                  }
+                });
+          }
         });
   }
 
@@ -337,15 +343,12 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void applyBackground(@Nullable String uriString) {
-    if (backgroundImage == null || uriString == null || uriString.trim().isEmpty()) {
-      if (backgroundImage != null) {
-        backgroundImage.setVisibility(View.GONE);
-        backgroundImage.setImageDrawable(null);
-      }
+    if (backgroundImageLoader == null) return;
+    if (backgroundOpacity <= 0) {
+      backgroundImageLoader.load(null);
       return;
     }
     try {
-      backgroundImage.setImageURI(Uri.parse(uriString));
       backgroundImage.setAlpha(backgroundOpacity / 100f);
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
         float radius = backgroundBlur * getResources().getDisplayMetrics().density;
@@ -355,7 +358,7 @@ public class MainActivity extends AppCompatActivity {
                 : android.graphics.RenderEffect.createBlurEffect(
                     radius, radius, android.graphics.Shader.TileMode.CLAMP));
       }
-      backgroundImage.setVisibility(View.VISIBLE);
+      backgroundImageLoader.load(uriString);
     } catch (RuntimeException error) {
       backgroundImage.setVisibility(View.GONE);
       backgroundImage.setImageDrawable(null);
@@ -365,6 +368,7 @@ public class MainActivity extends AppCompatActivity {
   @Override
   protected void onDestroy() {
     uiCallbackGuard.destroy();
+    if (backgroundImageLoader != null) backgroundImageLoader.close();
     if (courseDetailSheetController != null) {
       courseDetailSheetController.clear();
     }
@@ -512,7 +516,7 @@ public class MainActivity extends AppCompatActivity {
       homeRenderer.render(
           new TimetableHomeRenderer.HomeRenderInput(
               isEmpty
-                  ? TimetableHomeRenderer.RenderState.EMPTY
+                  ? TimetableHomeRenderer.RenderState.EMPTY_WEEK
                   : TimetableHomeRenderer.RenderState.READY,
               name,
               renderedWeekStartDate,

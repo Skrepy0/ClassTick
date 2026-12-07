@@ -42,12 +42,10 @@ public final class SchedulePreferences {
   public static final int DEFAULT_CLASS_REMINDER_MINUTES = 0;
   public static final int MIN_CLASS_REMINDER_MINUTES = 0;
   public static final int MAX_CLASS_REMINDER_MINUTES = 120;
-  public static final int CLASS_REMINDER_MINUTE_STEP = 5;
+  public static final int CLASS_REMINDER_MINUTE_STEP = 1;
 
   public static int normalizeClassReminderMinutes(int minutes) {
-    int clamped =
-        Math.max(MIN_CLASS_REMINDER_MINUTES, Math.min(MAX_CLASS_REMINDER_MINUTES, minutes));
-    return clamped - clamped % CLASS_REMINDER_MINUTE_STEP;
+    return Math.max(MIN_CLASS_REMINDER_MINUTES, Math.min(MAX_CLASS_REMINDER_MINUTES, minutes));
   }
 
   public static final String LOCALE_SYSTEM = "SYSTEM";

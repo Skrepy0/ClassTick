@@ -122,7 +122,11 @@ public class TimetableHomeRepositoryInstrumentedTest {
 
                 TimetableHomeRepository repository = new TimetableHomeRepository(dao);
                 return new TimetableHomeSnapshot[] {
-                  repository.load(1L, 2), repository.load(2L, 1), repository.load(null, 1)
+                  repository.load(1L, 2),
+                  repository.load(2L, 1),
+                  repository.load(null, 1),
+                  repository.loadAll(2L, 1),
+                  repository.loadAll(2L, 2)
                 };
               });
       TimetableHomeSnapshot weekTwo = snapshots.get()[0];
@@ -141,6 +145,14 @@ public class TimetableHomeRepositoryInstrumentedTest {
       assertEquals(2, weekOne.entries.get(0).dayOfWeek);
       assertEquals(2L, withoutPreference.timetable.id);
       assertTrue(withoutPreference.replacedPreferredTimetable);
+      TimetableHomeSnapshot allInWeekOne = snapshots.get()[3];
+      assertEquals(2, allInWeekOne.entries.size());
+      assertEquals(1, findEntry(allInWeekOne.entries, 2).weekNumber);
+      assertEquals(2, findEntry(allInWeekOne.entries, 5).weekNumber);
+      TimetableHomeSnapshot allInWeekTwo = snapshots.get()[4];
+      assertEquals(2, allInWeekTwo.entries.size());
+      assertEquals(2, findEntry(allInWeekTwo.entries, 2).weekNumber);
+      assertEquals(2, findEntry(allInWeekTwo.entries, 5).weekNumber);
     } finally {
       executor.shutdownNow();
       database.close();

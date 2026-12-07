@@ -7,11 +7,11 @@ import androidx.datastore.core.DataStore;
 import androidx.datastore.preferences.core.MutablePreferences;
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory;
 import androidx.datastore.preferences.core.Preferences;
+import com.skrepy.classtick.AppExecutors;
 import java.io.File;
 import java.util.Collections;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import kotlin.coroutines.Continuation;
@@ -98,7 +98,7 @@ public class SchedulePreferencesStore {
 
   public SchedulePreferencesStore(Context context) {
     this.context = context.getApplicationContext();
-    this.executorService = Executors.newSingleThreadExecutor();
+    this.executorService = AppExecutors.newSerialExecutor();
     this.executor = executorService;
   }
 

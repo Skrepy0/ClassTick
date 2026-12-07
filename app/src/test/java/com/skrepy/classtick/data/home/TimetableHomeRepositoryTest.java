@@ -1,12 +1,38 @@
 package com.skrepy.classtick.data.home;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.skrepy.classtick.data.local.MeetingWeekEntity;
 import com.skrepy.classtick.data.local.TimetableEntity;
+import java.util.Arrays;
+import java.util.Collections;
 import org.junit.Test;
 
 public class TimetableHomeRepositoryTest {
+  @Test
+  public void allWeeksPrefersCurrentWeekEvenWhenItAppearsLast() {
+    assertEquals(
+        Integer.valueOf(18),
+        TimetableHomeRepository.displayWeek(
+            Arrays.asList(
+                new MeetingWeekEntity(1, 1),
+                new MeetingWeekEntity(1, 9),
+                new MeetingWeekEntity(1, 18)),
+            18));
+  }
+
+  @Test
+  public void nonCurrentCourseKeepsFirstConfiguredWeekAndEmptyMeetingStaysHidden() {
+    assertEquals(
+        Integer.valueOf(9),
+        TimetableHomeRepository.displayWeek(
+            Arrays.asList(new MeetingWeekEntity(1, 9), new MeetingWeekEntity(1, 1)), 2));
+    assertNull(TimetableHomeRepository.displayWeek(Collections.emptyList(), 2));
+  }
+
   @Test
   public void replacementIsTrueWhenNoPreferredTimetableWasProvided() {
     assertTrue(TimetableHomeRepository.didReplacePreferredTimetable(null, timetable(7L)));

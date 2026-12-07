@@ -38,7 +38,7 @@ public class ClassReminderSchedulerTest {
             .calculateReminders(timetable(), Collections.singletonList(course(3, 1)), periods(), 7);
 
     assertEquals(1, reminders.size());
-    assertEquals(Instant.parse("2026-12-09T08:55:00Z"), reminders.get(0).triggerAt);
+    assertEquals(Instant.parse("2026-12-09T08:53:00Z"), reminders.get(0).triggerAt);
     assertEquals("class-reminder:1:10:20:2026-12-09", reminders.get(0).getIdentityKey());
   }
 
@@ -66,6 +66,26 @@ public class ClassReminderSchedulerTest {
   }
 
   @Test
+  public void allFutureWeeksArePreparedWithoutWaitingForPreviousReminderDelivery() {
+    ScheduleDao.CourseWithMeetings course = course(3, 1);
+    for (int week = 2; week <= timetable().totalWeeks; week++) {
+      course.meetings.get(0).weeks.add(new MeetingWeekEntity(20L, week));
+    }
+
+    List<ClassReminderScheduler.Reminder> reminders =
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course), periods(), 5);
+
+    assertEquals(4, reminders.size());
+    for (int index = 0; index < reminders.size(); index++) {
+      assertEquals(LocalDate.of(2026, 12, 9).plusWeeks(index), reminders.get(index).classDate);
+      assertEquals(
+          Instant.parse("2026-12-09T08:55:00Z").plusSeconds(index * 7L * 24 * 60 * 60),
+          reminders.get(index).triggerAt);
+    }
+  }
+
+  @Test
   public void pastTriggerTimesAreFiltered() {
     Clock afterClassStart = Clock.fixed(Instant.parse("2026-12-09T09:00:00Z"), ZoneOffset.UTC);
 
@@ -76,6 +96,29 @@ public class ClassReminderSchedulerTest {
                 periods(),
                 5,
                 afterClassStart,
+                ZoneOffset.UTC)
+            .isEmpty());
+  }
+
+  @Test
+  public void courseBlockOnlyUsesItsStartTimeForReminder() {
+    ScheduleDao.CourseWithMeetings course = course(3, 1);
+    CourseMeetingEntity meeting = course.meetings.get(0).meeting;
+    meeting.mode = CourseMeetingEntity.MODE_PERIODS;
+    meeting.startTime = null;
+    meeting.endTime = null;
+    meeting.startPeriod = 1;
+    meeting.endPeriod = 2;
+
+    Clock duringCourseBlock = Clock.fixed(Instant.parse("2026-12-09T08:30:00Z"), ZoneOffset.UTC);
+
+    assertTrue(
+        ClassReminderScheduler.calculateReminders(
+                timetable(),
+                Collections.singletonList(course),
+                periods(),
+                5,
+                duringCourseBlock,
                 ZoneOffset.UTC)
             .isEmpty());
   }

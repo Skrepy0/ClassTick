@@ -83,9 +83,9 @@
     <string name="settings_structure">课表周期与节次</string>
     <string name="settings_structure_summary">开始日期、周数和节次时间</string>
     <string name="settings_data_management">数据管理</string>
-    <string name="settings_data_summary">导入、导出和回收站</string>
+    <string name="settings_data_summary">导入和导出课程表</string>
     <string name="settings_about">关于 ClassTick</string>
-    <string name="settings_about_summary">版本和实现信息</string>
+    <string name="settings_about_summary">作者、源代码、问题反馈和许可证</string>
     <string name="settings_detail_unavailable">该分区将在后续实现中开放。</string>
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_zh">简体中文</string>
@@ -138,14 +138,36 @@
     <string name="settings_data_import_failed">导入失败</string>
     <string name="settings_data_import_no_preset">没有可用的课表时间预设。</string>
     <string name="settings_data_class_reminder">上课提醒</string>
-    <string name="settings_data_class_reminder_summary">提前 %1$d 分钟提醒</string>
+    <string name="settings_data_class_reminder_summary">提前 %1$d 小时 %2$d 分钟提醒</string>
     <string name="settings_data_class_reminder_off">关闭</string>
     <string name="settings_data_class_reminder_loading">正在加载…</string>
     <string name="settings_data_class_reminder_dialog_title">上课提醒提前时间</string>
     <string name="settings_data_class_reminder_option_off">关闭</string>
     <string name="settings_data_class_reminder_option_minutes">提前 %1$d 分钟提醒</string>
-    <string name="settings_data_recycle">回收站</string>
-    <string name="settings_about_version">版本 0.1.0</string>
+    <string name="settings_data_class_reminder_hours">小时</string>
+    <string name="settings_data_class_reminder_minutes">分钟</string>
+    <string name="settings_reminder_background">后台提醒权限</string>
+    <string name="settings_reminder_background_check">检查系统权限</string>
+    <string name="settings_reminder_notification_access">通知设置</string>
+    <string name="settings_reminder_exact_access">闹钟与提醒权限</string>
+    <string name="settings_reminder_battery_access">忽略电池优化（可选排查）</string>
+    <string name="settings_reminder_app_access">应用电池与自启动设置</string>
+    <string name="settings_reminder_notifications_blocked">系统通知已关闭</string>
+    <string name="settings_reminder_exact_blocked">尚未允许精确闹钟</string>
+    <string name="settings_reminder_background_restricted">系统限制了后台运行</string>
+    <string name="settings_reminder_background_exempt">请在系统设置中开启“完全允许后台行为”，并将应用保留在后台；清理后台后可能无法提醒。</string>
+    <string name="settings_reminder_background_optimized">课程提醒需在系统设置中开启“完全允许后台行为”，请将应用保留在后台。</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_author">作者</string>
+    <string name="settings_about_author_name" translatable="false">Skrepy2233</string>
+    <string name="settings_about_author_url" translatable="false">https://github.com/Skrepy0</string>
+    <string name="settings_about_repository">源代码仓库</string>
+    <string name="settings_about_repository_url" translatable="false">https://github.com/Skrepy0/ClassTick</string>
+    <string name="settings_about_issues">问题反馈</string>
+    <string name="settings_about_issues_url" translatable="false">https://github.com/Skrepy0/ClassTick/issues</string>
+    <string name="settings_about_license">许可证</string>
+    <string name="settings_about_license_name" translatable="false">GPLv3</string>
+    <string name="settings_about_open_failed">没有可用于打开此链接的应用。</string>
     <string name="settings_timetable_add">新增时间表预设</string>
     <string name="settings_timetable_new_default">新时间表预设</string>
     <string name="settings_timetable_builtin">系统预设</string>

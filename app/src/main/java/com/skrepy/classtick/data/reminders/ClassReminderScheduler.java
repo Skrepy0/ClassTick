@@ -5,6 +5,7 @@ import com.skrepy.classtick.data.local.CourseMeetingEntity;
 import com.skrepy.classtick.data.local.PeriodEntity;
 import com.skrepy.classtick.data.local.ScheduleDao;
 import com.skrepy.classtick.data.local.TimetableEntity;
+import com.skrepy.classtick.data.preferences.SchedulePreferences;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -262,8 +263,7 @@ public final class ClassReminderScheduler {
   }
 
   private static int normalizeLeadMinutes(int minutes) {
-    int clamped = Math.max(0, Math.min(120, minutes));
-    return clamped - clamped % 5;
+    return SchedulePreferences.normalizeClassReminderMinutes(minutes);
   }
 
   private static Map<Integer, PeriodEntity> indexPeriods(@Nullable List<PeriodEntity> periods) {

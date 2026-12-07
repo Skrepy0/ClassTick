@@ -6,6 +6,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
+import com.skrepy.classtick.AppExecutors;
 import com.skrepy.classtick.data.home.ScheduleEntry;
 import com.skrepy.classtick.data.home.TimetableHomeRepository;
 import com.skrepy.classtick.data.home.TimetableHomeSnapshot;
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
 public final class TimetableHomeViewModel extends ViewModel {
@@ -230,7 +230,7 @@ public final class TimetableHomeViewModel extends ViewModel {
     ScheduleDatabase database = ScheduleDatabase.getInstance(context);
     SchedulePreferencesStore preferencesStore = new SchedulePreferencesStore(context);
     TimetableHomeRepository repository = new TimetableHomeRepository(database.scheduleDao());
-    Executor executor = Executors.newSingleThreadExecutor();
+    Executor executor = AppExecutors.newSerialExecutor();
     return new Factory(repository, preferencesStore, executor, Clock.systemDefaultZone());
   }
 

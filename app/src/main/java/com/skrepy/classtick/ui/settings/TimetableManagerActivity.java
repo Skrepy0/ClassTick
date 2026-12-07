@@ -38,6 +38,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import com.skrepy.classtick.AppExecutors;
 import com.skrepy.classtick.R;
 import com.skrepy.classtick.data.local.CourseEntity;
 import com.skrepy.classtick.data.local.CourseMeetingEntity;
@@ -59,7 +60,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Timetable, timetable-bound course, and course meeting editor. */
 public final class TimetableManagerActivity extends AppCompatActivity {
@@ -77,7 +77,7 @@ public final class TimetableManagerActivity extends AppCompatActivity {
   private static final String THEME_TEXT_TAG = "settings_theme_text";
   private static final String THEME_MUTED_TAG = "settings_theme_muted";
   private static final String THEME_ACCENT_TAG = "settings_theme_accent";
-  private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private final ExecutorService executor = AppExecutors.newSerialExecutor();
   private final UiCallbackGuard uiCallbackGuard = new UiCallbackGuard();
   private KeyboardVisibilityHelper keyboardVisibilityHelper;
   private TimetableManagementRepository repository;
@@ -775,7 +775,6 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     courses.setFocusable(true);
     courses.setContentDescription(getString(R.string.settings_course_management_title));
     courses.setOnClickListener(v -> open(PAGE_COURSES, timetableId, 0));
-    addErrorSlot();
     bindingPageValues = false;
   }
 
@@ -1051,7 +1050,6 @@ public final class TimetableManagerActivity extends AppCompatActivity {
     meetings.setClickable(true);
     meetings.setFocusable(true);
     meetings.setOnClickListener(v -> openMeetingsFromCourseEditor());
-    addErrorSlot();
     bindingPageValues = false;
   }
 
@@ -1126,7 +1124,6 @@ public final class TimetableManagerActivity extends AppCompatActivity {
                     for (ScheduleDao.MeetingWithWeeks value : loaded.meetings)
                       addMeetingForm(value);
                   }
-                  addErrorSlot();
                   bindingPageValues = false;
                 });
           } catch (RuntimeException error) {

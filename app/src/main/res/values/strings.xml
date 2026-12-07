@@ -83,9 +83,9 @@
     <string name="settings_structure">Schedule cycle and periods</string>
     <string name="settings_structure_summary">Start date, weeks, and period times</string>
     <string name="settings_data_management">Data management</string>
-    <string name="settings_data_summary">Import, export, and recycle bin</string>
+    <string name="settings_data_summary">Import and export timetables</string>
     <string name="settings_about">About ClassTick</string>
-    <string name="settings_about_summary">Version and implementation information</string>
+    <string name="settings_about_summary">Author, source code, feedback, and license</string>
     <string name="settings_detail_unavailable">This section is ready for the next implementation slice.</string>
     <string name="settings_language_system">Follow system</string>
     <string name="settings_language_zh">Simplified Chinese</string>
@@ -138,14 +138,36 @@
     <string name="settings_data_import_failed">Import failed</string>
     <string name="settings_data_import_no_preset">No timetable time preset is available.</string>
     <string name="settings_data_class_reminder">Class reminder</string>
-    <string name="settings_data_class_reminder_summary">%1$d minutes before class</string>
+    <string name="settings_data_class_reminder_summary">%1$d h %2$d min before class</string>
     <string name="settings_data_class_reminder_off">Off</string>
     <string name="settings_data_class_reminder_loading">Loading…</string>
     <string name="settings_data_class_reminder_dialog_title">Class reminder lead time</string>
     <string name="settings_data_class_reminder_option_off">Off</string>
     <string name="settings_data_class_reminder_option_minutes">%1$d minutes before class</string>
-    <string name="settings_data_recycle">Recycle bin</string>
-    <string name="settings_about_version">Version 0.1.0</string>
+    <string name="settings_data_class_reminder_hours">hours</string>
+    <string name="settings_data_class_reminder_minutes">minutes</string>
+    <string name="settings_reminder_background">Background reminders</string>
+    <string name="settings_reminder_background_check">Check system access</string>
+    <string name="settings_reminder_notification_access">Notification settings</string>
+    <string name="settings_reminder_exact_access">Alarms and reminders access</string>
+    <string name="settings_reminder_battery_access">Ignore battery optimization (optional troubleshooting)</string>
+    <string name="settings_reminder_app_access">App battery and startup settings</string>
+    <string name="settings_reminder_notifications_blocked">Notifications are disabled</string>
+    <string name="settings_reminder_exact_blocked">Exact alarm access is disabled</string>
+    <string name="settings_reminder_background_restricted">Background execution is restricted by the system</string>
+    <string name="settings_reminder_background_exempt">Allow full background activity in system settings and keep the app in the background. Clearing it may prevent reminders.</string>
+    <string name="settings_reminder_background_optimized">Allow full background activity in system settings for course reminders. Keep the app in the background.</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_author">Author</string>
+    <string name="settings_about_author_name" translatable="false">Skrepy2233</string>
+    <string name="settings_about_author_url" translatable="false">https://github.com/Skrepy0</string>
+    <string name="settings_about_repository">Source repository</string>
+    <string name="settings_about_repository_url" translatable="false">https://github.com/Skrepy0/ClassTick</string>
+    <string name="settings_about_issues">Issues and feedback</string>
+    <string name="settings_about_issues_url" translatable="false">https://github.com/Skrepy0/ClassTick/issues</string>
+    <string name="settings_about_license">License</string>
+    <string name="settings_about_license_name" translatable="false">GPLv3</string>
+    <string name="settings_about_open_failed">No app is available to open this link.</string>
     <string name="settings_timetable_add">Add schedule preset</string>
     <string name="settings_timetable_new_default">New schedule preset</string>
     <string name="settings_timetable_builtin">Built-in preset</string>

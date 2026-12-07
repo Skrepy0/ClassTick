@@ -90,12 +90,37 @@ public final class ReminderNotification {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         && ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED) {
+      Log.w(TAG, "Skipping class reminder because POST_NOTIFICATIONS is not granted");
       return;
     }
     ensureChannel(appContext);
     try {
-      NotificationManagerCompat.from(appContext)
-          .notify(notificationId(payload), build(appContext, payload));
+      NotificationManagerCompat manager = NotificationManagerCompat.from(appContext);
+      NotificationManager systemManager = appContext.getSystemService(NotificationManager.class);
+      NotificationChannel channel =
+          systemManager == null ? null : systemManager.getNotificationChannel(CHANNEL_ID);
+      int importance = channel == null ? -1 : channel.getImportance();
+      Log.i(
+          TAG,
+          "Posting reminder: identity="
+              + payload.identityKey
+              + ", notificationsEnabled="
+              + manager.areNotificationsEnabled()
+              + ", channelImportance="
+              + importance);
+      if (!manager.areNotificationsEnabled() || importance == NotificationManager.IMPORTANCE_NONE) {
+        Log.w(TAG, "Notification is blocked by app or channel settings: " + payload.identityKey);
+        return;
+      }
+      manager.notify(notificationId(payload), build(appContext, payload));
+      Log.i(
+          TAG,
+          "Notification submitted: identity="
+              + payload.identityKey
+              + ", notificationId="
+              + notificationId(payload)
+              + ", submittedAtMillis="
+              + System.currentTimeMillis());
     } catch (SecurityException error) {
       // Permission can be revoked between the check above and notify().
       Log.w(TAG, "Unable to post class reminder notification", error);

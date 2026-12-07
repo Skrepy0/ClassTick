@@ -2,9 +2,12 @@ package com.skrepy.classtick.data.local;
 
 import android.content.Context;
 import android.database.Cursor;
+import androidx.annotation.OptIn;
 import androidx.room.Database;
+import androidx.room.ExperimentalRoomApi;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import java.util.concurrent.TimeUnit;
 
 @Database(
     entities = {
@@ -29,45 +32,46 @@ public abstract class ScheduleDatabase extends RoomDatabase {
       synchronized (ScheduleDatabase.class) {
         localInstance = instance;
         if (localInstance == null) {
-          localInstance =
-              Room.databaseBuilder(
-                      context.getApplicationContext(), ScheduleDatabase.class, "schedule.db")
-                  .addMigrations(
-                      ScheduleDatabaseMigrations.MIGRATION_1_2,
-                      ScheduleDatabaseMigrations.MIGRATION_2_3)
-                  .addCallback(
-                      new RoomDatabase.Callback() {
-                        @Override
-                        public void onCreate(androidx.sqlite.db.SupportSQLiteDatabase database) {
-                          long now = System.currentTimeMillis();
-                          database.execSQL(
-                              "INSERT INTO timetable_preset "
-                                  + "(name,totalWeeks,builtIn,createdAt,updatedAt) VALUES "
-                                  + "('默认',16,1,?,?)",
-                              new Object[] {now, now});
-                          long presetId;
-                          try (Cursor cursor = database.query("SELECT last_insert_rowid()", null)) {
-                            presetId = cursor.moveToFirst() ? cursor.getLong(0) : 1L;
-                          }
-                          for (int number = 1;
-                              number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size();
-                              number++) {
-                            String[] range =
-                                BuiltInPeriodDefinitions.PERIOD_TIMES
-                                    .get(number - 1)
-                                    .split("–", -1);
-                            database.execSQL(
-                                "INSERT INTO timetable_preset_period "
-                                    + "(presetId,number,startTime,endTime) VALUES (?,?,?,?)",
-                                new Object[] {presetId, number, range[0], range[1]});
-                          }
-                        }
-                      })
-                  .build();
+          localInstance = create(context, "schedule.db");
           instance = localInstance;
         }
       }
     }
     return localInstance;
+  }
+
+  @OptIn(markerClass = ExperimentalRoomApi.class)
+  static ScheduleDatabase create(Context context, String name) {
+    return Room.databaseBuilder(context.getApplicationContext(), ScheduleDatabase.class, name)
+        .addMigrations(
+            ScheduleDatabaseMigrations.MIGRATION_1_2, ScheduleDatabaseMigrations.MIGRATION_2_3)
+        .setAutoCloseTimeout(30, TimeUnit.SECONDS)
+        .addCallback(
+            new RoomDatabase.Callback() {
+              @Override
+              public void onCreate(androidx.sqlite.db.SupportSQLiteDatabase database) {
+                long now = System.currentTimeMillis();
+                database.execSQL(
+                    "INSERT INTO timetable_preset "
+                        + "(name,totalWeeks,builtIn,createdAt,updatedAt) VALUES "
+                        + "('默认',16,1,?,?)",
+                    new Object[] {now, now});
+                long presetId;
+                try (Cursor cursor = database.query("SELECT last_insert_rowid()")) {
+                  presetId = cursor.moveToFirst() ? cursor.getLong(0) : 1L;
+                }
+                for (int number = 1;
+                    number <= BuiltInPeriodDefinitions.PERIOD_TIMES.size();
+                    number++) {
+                  String[] range =
+                      BuiltInPeriodDefinitions.PERIOD_TIMES.get(number - 1).split("–", -1);
+                  database.execSQL(
+                      "INSERT INTO timetable_preset_period "
+                          + "(presetId,number,startTime,endTime) VALUES (?,?,?,?)",
+                      new Object[] {presetId, number, range[0], range[1]});
+                }
+              }
+            })
+        .build();
   }
 }

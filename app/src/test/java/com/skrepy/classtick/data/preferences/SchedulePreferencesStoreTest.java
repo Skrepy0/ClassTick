@@ -8,10 +8,11 @@ import org.junit.Test;
 
 public class SchedulePreferencesStoreTest {
   @Test
-  public void reminderMinutesAreClampedAndRoundedToFiveMinutes() {
+  public void reminderMinutesAreClampedWithoutRounding() {
     assertEquals(0, SchedulePreferences.normalizeClassReminderMinutes(-1));
-    assertEquals(0, SchedulePreferences.normalizeClassReminderMinutes(2));
-    assertEquals(5, SchedulePreferences.normalizeClassReminderMinutes(7));
+    assertEquals(1, SchedulePreferences.normalizeClassReminderMinutes(1));
+    assertEquals(2, SchedulePreferences.normalizeClassReminderMinutes(2));
+    assertEquals(7, SchedulePreferences.normalizeClassReminderMinutes(7));
     assertEquals(120, SchedulePreferences.normalizeClassReminderMinutes(121));
   }
 

@@ -42,6 +42,10 @@ public class TimetableHomeRendererTest {
   public void renderStateDistinguishesEmptyErrorAndReadySevenDayInputs() {
     assertEquals(7, TimetableHomeRenderer.DAY_COUNT);
     assertFalse(TimetableHomeRenderer.RenderState.EMPTY == TimetableHomeRenderer.RenderState.ERROR);
+    assertFalse(
+        TimetableHomeRenderer.RenderState.EMPTY == TimetableHomeRenderer.RenderState.EMPTY_WEEK);
+    assertFalse(
+        TimetableHomeRenderer.RenderState.EMPTY_WEEK == TimetableHomeRenderer.RenderState.ERROR);
     assertFalse(TimetableHomeRenderer.RenderState.READY == TimetableHomeRenderer.RenderState.ERROR);
   }
 

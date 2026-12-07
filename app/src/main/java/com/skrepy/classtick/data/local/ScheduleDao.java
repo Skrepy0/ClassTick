@@ -25,6 +25,9 @@ public abstract class ScheduleDao {
   @Query("SELECT * FROM timetable WHERE deletedAt IS NULL ORDER BY archived, id")
   public abstract List<TimetableEntity> findAllTimetables();
 
+  @Query("SELECT * FROM timetable ORDER BY archived, id")
+  public abstract List<TimetableEntity> findAllTimetablesForImport();
+
   @Insert(onConflict = OnConflictStrategy.ABORT)
   public abstract long insertPreset(TimetablePresetEntity preset);
 

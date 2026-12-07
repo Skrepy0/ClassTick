@@ -26,6 +26,7 @@ public final class TimetableJsonImportRepository {
   private static final int MIN_WEEKS = 1;
   private static final int MAX_WEEKS = 52;
   private static final int MAX_NAME_LENGTH = 120;
+  private static final Object IMPORT_LOCK = new Object();
 
   private final ScheduleDao dao;
 
@@ -193,13 +194,19 @@ public final class TimetableJsonImportRepository {
   }
 
   private long importV2(ImportPreview preview) {
+    synchronized (IMPORT_LOCK) {
+      return importV2Locked(preview);
+    }
+  }
+
+  private long importV2Locked(ImportPreview preview) {
     long now = System.currentTimeMillis();
     Set<String> presetNames = new HashSet<>();
     for (TimetablePresetEntity existing : dao.findAllPresets()) {
       if (existing != null && existing.name != null) presetNames.add(existing.name);
     }
     Set<String> timetableNames = new HashSet<>();
-    for (TimetableEntity existing : dao.findAllTimetables()) {
+    for (TimetableEntity existing : dao.findAllTimetablesForImport()) {
       if (existing != null && existing.name != null) timetableNames.add(existing.name);
     }
     String presetName = uniqueName(preview.presetName, presetNames);
@@ -388,8 +395,16 @@ public final class TimetableJsonImportRepository {
           if (!(raw instanceof Number)) {
             throw new ImportException(meetingPath + ".weeks[" + weekIndex + "] must be an integer");
           }
+          double numericWeek = ((Number) raw).doubleValue();
+          if (!Double.isFinite(numericWeek)
+              || numericWeek != Math.rint(numericWeek)
+              || numericWeek < 1
+              || numericWeek > totalWeeks) {
+            throw new ImportException(
+                meetingPath + ".weeks[" + weekIndex + "] must be an integer");
+          }
           int week = ((Number) raw).intValue();
-          if (week < 1 || week > totalWeeks || !uniqueWeeks.add(week)) {
+          if (!uniqueWeeks.add(week)) {
             throw new ImportException(meetingPath + ".weeks contains an invalid or duplicate week");
           }
           weeks.add(week);

@@ -49,7 +49,7 @@ public class TimetableJsonImportRepositoryTest {
     assertEquals(2, preview.schemaVersion);
     assertEquals("秋季课表", preview.name);
     assertEquals("标准作息", preview.presetName);
-    assertEquals(20, preview.presetTotalWeeks);
+    assertEquals(Integer.valueOf(20), preview.presetTotalWeeks);
     assertEquals(1, preview.periods.size());
     assertEquals(1, preview.weekStartDay);
     assertEquals("#123456", preview.accentColor);
@@ -73,6 +73,26 @@ public class TimetableJsonImportRepositoryTest {
             new TimetableJsonImportRepository(null)
                 .parse(
                     "{\"schemaVersion\":2,\"timetable\":{\"name\":\"课表\",\"startDate\":\"2026-09-07\",\"totalWeeks\":20,\"preset\":{\"name\":\"作息\",\"totalWeeks\":19,\"periods\":[{\"number\":1,\"startTime\":\"08:00\",\"endTime\":\"08:50\"}]},\"courses\":[]}}"));
+  }
+
+  @Test
+  public void rejectsFractionalWeekNumbers() {
+    assertThrows(
+        TimetableJsonImportRepository.ImportException.class,
+        () ->
+            new TimetableJsonImportRepository(null)
+                .parse(
+                    "{\"schemaVersion\":2,\"timetable\":{\"name\":\"课表\",\"startDate\":\"2026-09-07\",\"totalWeeks\":2,\"preset\":{\"name\":\"作息\",\"totalWeeks\":2,\"periods\":[{\"number\":1,\"startTime\":\"08:00\",\"endTime\":\"08:50\"}]},\"courses\":[{\"name\":\"数学\",\"color\":\"#123456\",\"meetings\":[{\"dayOfWeek\":1,\"mode\":\"PERIODS\",\"startPeriod\":1,\"endPeriod\":1,\"weeks\":[1.5]}]}]}}"));
+  }
+
+  @Test
+  public void rejectsOverflowWeekNumbers() {
+    assertThrows(
+        TimetableJsonImportRepository.ImportException.class,
+        () ->
+            new TimetableJsonImportRepository(null)
+                .parse(
+                    "{\"schemaVersion\":2,\"timetable\":{\"name\":\"课表\",\"startDate\":\"2026-09-07\",\"totalWeeks\":2,\"preset\":{\"name\":\"作息\",\"totalWeeks\":2,\"periods\":[{\"number\":1,\"startTime\":\"08:00\",\"endTime\":\"08:50\"}]},\"courses\":[{\"name\":\"数学\",\"color\":\"#123456\",\"meetings\":[{\"dayOfWeek\":1,\"mode\":\"PERIODS\",\"startPeriod\":1,\"endPeriod\":1,\"weeks\":[1e20]}]}]}}"));
   }
 
   @Test

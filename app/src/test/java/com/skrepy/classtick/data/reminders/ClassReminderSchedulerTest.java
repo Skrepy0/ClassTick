@@ -1,0 +1,172 @@
+package com.skrepy.classtick.data.reminders;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+
+import com.skrepy.classtick.data.local.CourseEntity;
+import com.skrepy.classtick.data.local.CourseMeetingEntity;
+import com.skrepy.classtick.data.local.MeetingWeekEntity;
+import com.skrepy.classtick.data.local.PeriodEntity;
+import com.skrepy.classtick.data.local.ScheduleDao;
+import com.skrepy.classtick.data.local.TimetableEntity;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import org.junit.Test;
+
+public class ClassReminderSchedulerTest {
+  private static final Clock NOW =
+      Clock.fixed(Instant.parse("2026-12-07T08:00:00Z"), ZoneOffset.UTC);
+
+  @Test
+  public void zeroMinutesDisablesReminders() {
+    assertTrue(
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course(3, 1)), periods(), 0)
+            .isEmpty());
+  }
+
+  @Test
+  public void leadMinutesSubtractFromClassStart() {
+    List<ClassReminderScheduler.Reminder> reminders =
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course(3, 1)), periods(), 7);
+
+    assertEquals(1, reminders.size());
+    assertEquals(Instant.parse("2026-12-09T08:55:00Z"), reminders.get(0).triggerAt);
+  }
+
+  @Test
+  public void onlyDatesFromDayAfterTomorrowAreIncluded() {
+    List<ClassReminderScheduler.Reminder> reminders =
+        scheduler()
+            .calculateReminders(
+                timetable(), Arrays.asList(course(1, 1), course(2, 1), course(3, 1)), periods(), 5);
+
+    assertEquals(1, reminders.size());
+    assertEquals(LocalDate.of(2026, 12, 9), reminders.get(0).classDate);
+  }
+
+  @Test
+  public void weekAndDayNumbersDetermineClassDate() {
+    List<ClassReminderScheduler.Reminder> reminders =
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course(5, 2)), periods(), 5);
+
+    assertEquals(1, reminders.size());
+    assertEquals(LocalDate.of(2026, 12, 18), reminders.get(0).classDate);
+  }
+
+  @Test
+  public void pastTriggerTimesAreFiltered() {
+    Clock afterClassStart = Clock.fixed(Instant.parse("2026-12-09T09:00:00Z"), ZoneOffset.UTC);
+
+    assertTrue(
+        ClassReminderScheduler.calculateReminders(
+                timetable(),
+                Collections.singletonList(course(3, 1)),
+                periods(),
+                5,
+                afterClassStart,
+                ZoneOffset.UTC)
+            .isEmpty());
+  }
+
+  @Test
+  public void requestCodeIsStableAndDateSpecific() {
+    int first = ClassReminderScheduler.requestCode(1L, 2L, 3L, LocalDate.of(2026, 12, 9));
+    int same = ClassReminderScheduler.deriveRequestCode(1L, 2L, 3L, LocalDate.of(2026, 12, 9));
+    int differentDate = ClassReminderScheduler.requestCode(1L, 2L, 3L, LocalDate.of(2026, 12, 10));
+
+    assertEquals(first, same);
+    assertNotEquals(first, differentDate);
+  }
+
+  @Test
+  public void duplicateMeetingWeeksProduceOneReminder() {
+    ScheduleDao.CourseWithMeetings course = course(3, 1);
+    course.meetings.get(0).weeks.add(new MeetingWeekEntity(20L, 1));
+
+    List<ClassReminderScheduler.Reminder> reminders =
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course), periods(), 5);
+
+    assertEquals(1, reminders.size());
+  }
+
+  @Test
+  public void periodMeetingUsesConfiguredPeriodStartTime() {
+    ScheduleDao.CourseWithMeetings course = course(3, 1);
+    CourseMeetingEntity meeting = course.meetings.get(0).meeting;
+    meeting.mode = CourseMeetingEntity.MODE_PERIODS;
+    meeting.startTime = null;
+    meeting.endTime = null;
+    meeting.startPeriod = 2;
+    meeting.endPeriod = 2;
+
+    List<ClassReminderScheduler.Reminder> reminders =
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course), periods(), 5);
+
+    assertEquals(Instant.parse("2026-12-09T08:55:00Z"), reminders.get(0).triggerAt);
+  }
+
+  private static ClassReminderScheduler scheduler() {
+    return new ClassReminderScheduler(NOW, ZoneOffset.UTC);
+  }
+
+  private static TimetableEntity timetable() {
+    return new TimetableEntity(
+        1L, "Test", null, "2026-12-07", 4, 1, null, null, false, null, null, 0L, 0L);
+  }
+
+  private static List<PeriodEntity> periods() {
+    return Arrays.asList(
+        new PeriodEntity(1L, 1L, 1, "1", "08:00", "08:50", null, true),
+        new PeriodEntity(2L, 1L, 2, "2", "09:00", "09:50", null, true));
+  }
+
+  private static ScheduleDao.CourseWithMeetings course(int dayOfWeek, int weekNumber) {
+    CourseEntity entity =
+        new CourseEntity(
+            10L,
+            1L,
+            "Math",
+            "#112233",
+            null,
+            null,
+            "Course teacher",
+            "Room 1",
+            null,
+            0L,
+            0L,
+            false);
+    CourseMeetingEntity meeting =
+        new CourseMeetingEntity(
+            20L,
+            entity.id,
+            dayOfWeek,
+            CourseMeetingEntity.MODE_CLOCK_RANGE,
+            null,
+            null,
+            "09:00",
+            "09:50",
+            null,
+            null,
+            null);
+    ScheduleDao.MeetingWithWeeks meetingWithWeeks = new ScheduleDao.MeetingWithWeeks();
+    meetingWithWeeks.meeting = meeting;
+    meetingWithWeeks.weeks =
+        new java.util.ArrayList<>(
+            Collections.singletonList(new MeetingWeekEntity(20L, weekNumber)));
+    ScheduleDao.CourseWithMeetings result = new ScheduleDao.CourseWithMeetings();
+    result.course = entity;
+    result.meetings = Collections.singletonList(meetingWithWeeks);
+    return result;
+  }
+}

@@ -84,6 +84,12 @@ public class SchedulePreferencesStore {
     void onError(Throwable error);
   }
 
+  public interface ClassReminderMinutesCallback {
+    void onLoaded(int minutes);
+
+    void onError(Throwable error);
+  }
+
   private static volatile DataStore<Preferences> dataStore;
   private final Executor executor;
   @Nullable private final ExecutorService executorService;
@@ -143,6 +149,21 @@ public class SchedulePreferencesStore {
   public void readLocaleMode(LocaleModeCallback callback) {
     read(
         preferences -> callback.onLoaded(preferences.get(SchedulePreferences.LOCALE_MODE)),
+        callback::onError);
+  }
+
+  public void readClassReminderMinutes(ClassReminderMinutesCallback callback) {
+    if (context == null) {
+      callback.onLoaded(SchedulePreferences.DEFAULT_CLASS_REMINDER_MINUTES);
+      return;
+    }
+    read(
+        preferences -> {
+          Integer value = preferences.get(SchedulePreferences.CLASS_REMINDER_MINUTES);
+          callback.onLoaded(
+              SchedulePreferences.normalizeClassReminderMinutes(
+                  value == null ? SchedulePreferences.DEFAULT_CLASS_REMINDER_MINUTES : value));
+        },
         callback::onError);
   }
 
@@ -298,6 +319,12 @@ public class SchedulePreferencesStore {
     } catch (RejectedExecutionException ignored) {
       // The owning ViewModel may have already been cleared.
     }
+  }
+
+  public void writeClassReminderMinutes(int minutes) {
+    writeInt(
+        SchedulePreferences.CLASS_REMINDER_MINUTES,
+        SchedulePreferences.normalizeClassReminderMinutes(minutes));
   }
 
   public void close() {

@@ -35,8 +35,21 @@ public final class SchedulePreferences {
       PreferencesKeys.booleanKey("show_course_category");
   public static final Preferences.Key<Integer> RECYCLE_BIN_RETENTION_DAYS =
       PreferencesKeys.intKey("recycle_bin_retention_days");
+  public static final Preferences.Key<Integer> CLASS_REMINDER_MINUTES =
+      PreferencesKeys.intKey("class_reminder_minutes");
 
   public static final int DEFAULT_RECYCLE_BIN_RETENTION_DAYS = 30;
+  public static final int DEFAULT_CLASS_REMINDER_MINUTES = 0;
+  public static final int MIN_CLASS_REMINDER_MINUTES = 0;
+  public static final int MAX_CLASS_REMINDER_MINUTES = 120;
+  public static final int CLASS_REMINDER_MINUTE_STEP = 5;
+
+  public static int normalizeClassReminderMinutes(int minutes) {
+    int clamped =
+        Math.max(MIN_CLASS_REMINDER_MINUTES, Math.min(MAX_CLASS_REMINDER_MINUTES, minutes));
+    return clamped - clamped % CLASS_REMINDER_MINUTE_STEP;
+  }
+
   public static final String LOCALE_SYSTEM = "SYSTEM";
   public static final String LOCALE_ZH_CN = "ZH_CN";
   public static final String LOCALE_EN = "EN";

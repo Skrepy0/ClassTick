@@ -39,6 +39,7 @@ public class ClassReminderSchedulerTest {
 
     assertEquals(1, reminders.size());
     assertEquals(Instant.parse("2026-12-09T08:55:00Z"), reminders.get(0).triggerAt);
+    assertEquals("class-reminder:1:10:20:2026-12-09", reminders.get(0).getIdentityKey());
   }
 
   @Test
@@ -78,6 +79,18 @@ public class ClassReminderSchedulerTest {
   }
 
   @Test
+  public void identityKeyPreventsPendingIntentConflationWhenRequestCodesCollide() {
+    LocalDate classDate = LocalDate.of(2026, 12, 9);
+    int firstRequestCode = ClassReminderScheduler.requestCode(1L, 2L, 34L, classDate);
+    int collidingRequestCode = ClassReminderScheduler.requestCode(1L, 3L, 3L, classDate);
+
+    assertEquals(firstRequestCode, collidingRequestCode);
+    assertNotEquals(
+        ClassReminderScheduler.identityKey(1L, 2L, 34L, classDate),
+        ClassReminderScheduler.identityKey(1L, 3L, 3L, classDate));
+  }
+
+  @Test
   public void requestCodeIsStableAndDateSpecific() {
     int first = ClassReminderScheduler.requestCode(1L, 2L, 3L, LocalDate.of(2026, 12, 9));
     int same = ClassReminderScheduler.deriveRequestCode(1L, 2L, 3L, LocalDate.of(2026, 12, 9));
@@ -114,6 +127,22 @@ public class ClassReminderSchedulerTest {
             .calculateReminders(timetable(), Collections.singletonList(course), periods(), 5);
 
     assertEquals(Instant.parse("2026-12-09T08:55:00Z"), reminders.get(0).triggerAt);
+  }
+
+  @Test
+  public void periodMeetingWithInvalidEndPeriodIsSkipped() {
+    ScheduleDao.CourseWithMeetings course = course(3, 1);
+    CourseMeetingEntity meeting = course.meetings.get(0).meeting;
+    meeting.mode = CourseMeetingEntity.MODE_PERIODS;
+    meeting.startTime = null;
+    meeting.endTime = null;
+    meeting.startPeriod = 1;
+    meeting.endPeriod = 3;
+
+    assertTrue(
+        scheduler()
+            .calculateReminders(timetable(), Collections.singletonList(course), periods(), 5)
+            .isEmpty());
   }
 
   private static ClassReminderScheduler scheduler() {

@@ -26,6 +26,7 @@ import java.util.Set;
 public final class ClassReminderScheduler {
   public static final class Reminder {
     public final int requestCode;
+    public final String identityKey;
     public final long timetableId;
     public final long courseId;
     public final long meetingId;
@@ -38,6 +39,7 @@ public final class ClassReminderScheduler {
 
     private Reminder(
         int requestCode,
+        String identityKey,
         long timetableId,
         long courseId,
         long meetingId,
@@ -48,6 +50,7 @@ public final class ClassReminderScheduler {
         @Nullable String teacher,
         @Nullable String location) {
       this.requestCode = requestCode;
+      this.identityKey = identityKey;
       this.timetableId = timetableId;
       this.courseId = courseId;
       this.meetingId = meetingId;
@@ -61,6 +64,10 @@ public final class ClassReminderScheduler {
 
     public int getRequestCode() {
       return requestCode;
+    }
+
+    public String getIdentityKey() {
+      return identityKey;
     }
 
     public long getTimetableId() {
@@ -202,7 +209,7 @@ public final class ClassReminderScheduler {
           }
           long courseId = courseWithMeetings.course.id;
           long meetingId = meeting.id;
-          String arrangementKey = courseId + ":" + meetingId + ":" + classDate;
+          String arrangementKey = identityKey(timetable.id, courseId, meetingId, classDate);
           if (remindersByArrangement.containsKey(arrangementKey)) {
             continue;
           }
@@ -210,6 +217,7 @@ public final class ClassReminderScheduler {
               arrangementKey,
               new Reminder(
                   requestCode(timetable.id, courseId, meetingId, classDate),
+                  arrangementKey,
                   timetable.id,
                   courseId,
                   meetingId,
@@ -227,6 +235,12 @@ public final class ClassReminderScheduler {
       }
     }
     return Collections.unmodifiableList(new ArrayList<>(remindersByArrangement.values()));
+  }
+
+  public static String identityKey(
+      long timetableId, long courseId, long meetingId, LocalDate classDate) {
+    Objects.requireNonNull(classDate, "classDate");
+    return "class-reminder:" + timetableId + ":" + courseId + ":" + meetingId + ":" + classDate;
   }
 
   public static int requestCode(
@@ -275,7 +289,9 @@ public final class ClassReminderScheduler {
     }
     PeriodEntity startPeriod =
         meeting.startPeriod == null ? null : periodsByNumber.get(meeting.startPeriod);
-    if (startPeriod == null) {
+    PeriodEntity endPeriod =
+        meeting.endPeriod == null ? null : periodsByNumber.get(meeting.endPeriod);
+    if (startPeriod == null || endPeriod == null) {
       return null;
     }
     try {

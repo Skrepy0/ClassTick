@@ -154,7 +154,8 @@ public final class CourseDetailSheetController {
         option.setText(
             entry.courseName
                 + " · "
-                + context.getString(R.string.home_course_details_week, entry.weekNumber));
+                + context.getString(
+                    R.string.home_course_details_weeks, formatEntryWeekRange(entry)));
         option.setTextColor(style.textColor);
         option.setTextSize(16);
         option.setGravity(Gravity.CENTER_VERTICAL);
@@ -258,6 +259,36 @@ public final class CourseDetailSheetController {
     return "";
   }
 
+  public static String formatEntryWeekRange(ScheduleEntry entry) {
+    List<Integer> weeks = entry == null ? null : entry.weekNumbers;
+    if (weeks == null || weeks.isEmpty()) {
+      return entry == null ? "" : String.valueOf(entry.weekNumber);
+    }
+    StringBuilder result = new StringBuilder();
+    int rangeStart = weeks.get(0);
+    int previous = rangeStart;
+    for (int index = 1; index <= weeks.size(); index++) {
+      int current = index < weeks.size() ? weeks.get(index) : Integer.MIN_VALUE;
+      if (current == previous + 1) {
+        previous = current;
+        continue;
+      }
+      if (result.length() > 0) {
+        result.append(", ");
+      }
+      if (rangeStart == previous) {
+        result.append(rangeStart);
+      } else {
+        result.append(rangeStart).append('-').append(previous);
+      }
+      if (index < weeks.size()) {
+        rangeStart = current;
+        previous = current;
+      }
+    }
+    return result.toString();
+  }
+
   private ImageButton createDetailsIconButton(
       Context context, int iconRes, int descriptionRes, Style style) {
     ImageButton button = new ImageButton(context);
@@ -335,7 +366,7 @@ public final class CourseDetailSheetController {
         context,
         content,
         R.drawable.ic_calendar,
-        context.getString(R.string.home_course_details_week, entry.weekNumber),
+        context.getString(R.string.home_course_details_weeks, formatEntryWeekRange(entry)),
         style);
     String time = formatEntryTime(entry);
     if (!time.isEmpty()) {

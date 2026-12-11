@@ -299,6 +299,12 @@ public final class TimetableHomeRepository {
     } else if (CourseMeetingEntity.MODE_CLOCK_RANGE.equals(meeting.mode)) {
       displayTime = buildDisplayTime(meeting.startTime, meeting.endTime);
     }
+    List<Integer> weekNumbers = new ArrayList<>();
+    for (MeetingWeekEntity week : meetingWithWeeks.weeks) {
+      if (week != null) {
+        weekNumbers.add(week.weekNumber);
+      }
+    }
     return new ScheduleEntry(
         courseWithMeetings.course.id,
         courseWithMeetings.course.name,
@@ -315,7 +321,8 @@ public final class TimetableHomeRepository {
         meeting.startTime,
         meeting.endTime,
         periodLabel,
-        displayTime);
+        displayTime,
+        weekNumbers);
   }
 
   @NonNull

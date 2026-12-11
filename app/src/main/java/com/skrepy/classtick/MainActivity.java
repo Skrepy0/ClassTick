@@ -781,7 +781,11 @@ public class MainActivity extends AppCompatActivity {
     if (showCourseCategory && hasText(entry.category)) {
       info.append('\n').append(entry.category);
     }
-    info.append('\n').append(getString(R.string.home_course_details_week, entry.weekNumber));
+    info.append('\n')
+        .append(
+            getString(
+                R.string.home_course_details_weeks,
+                CourseDetailSheetController.formatEntryWeekRange(entry)));
     String time = CourseDetailSheetController.formatEntryTime(entry);
     if (!time.isEmpty()) {
       info.append('\n').append(getString(R.string.home_course_details_time, time));

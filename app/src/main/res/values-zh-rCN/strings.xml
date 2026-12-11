@@ -21,7 +21,7 @@
     <string name="home_course_conflict_title">时间冲突课程</string>
     <string name="home_course_selector_title">选择重叠课程</string>
     <string name="home_course_conflict_content_description">查看%1$s及冲突课程详情</string>
-    <string name="home_course_details_week">第 %1$d 周</string>
+    <string name="home_course_details_weeks">%1$s周</string>
     <string name="home_course_details_time">时间：%1$s</string>
     <string name="home_course_details_teacher">教师：%1$s</string>
     <string name="home_course_details_location">地点：%1$s</string>

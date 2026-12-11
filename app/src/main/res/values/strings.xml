@@ -21,7 +21,7 @@
     <string name="home_course_conflict_title">Time-conflicting courses</string>
     <string name="home_course_selector_title">Select overlapping course</string>
     <string name="home_course_conflict_content_description">Open details for %1$s and conflicting courses</string>
-    <string name="home_course_details_week">Week %1$d</string>
+    <string name="home_course_details_weeks">Weeks %1$s</string>
     <string name="home_course_details_time">Time: %1$s</string>
     <string name="home_course_details_teacher">Teacher: %1$s</string>
     <string name="home_course_details_location">Location: %1$s</string>

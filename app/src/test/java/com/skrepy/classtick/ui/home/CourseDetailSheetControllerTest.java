@@ -39,6 +39,31 @@ public class CourseDetailSheetControllerTest {
         "", CourseDetailSheetController.formatEntryTime(entryWithTime(null, null, null, null)));
   }
 
+  @Test
+  public void formatsConfiguredWeeksAsCompactRanges() {
+    ScheduleEntry entry =
+        new ScheduleEntry(
+            1L,
+            "Course",
+            "#123456",
+            null,
+            null,
+            null,
+            null,
+            7,
+            1,
+            "PERIODS",
+            1,
+            2,
+            null,
+            null,
+            null,
+            null,
+            Arrays.asList(1, 2, 3, 4, 5, 7, 8, 10));
+
+    assertEquals("1-5, 7-8, 10", CourseDetailSheetController.formatEntryWeekRange(entry));
+  }
+
   private static ScheduleEntry entry(long id, int week) {
     return new ScheduleEntry(
         id,

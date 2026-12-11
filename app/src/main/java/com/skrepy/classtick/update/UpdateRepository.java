@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -94,6 +95,20 @@ public final class UpdateRepository {
 
   public File download(Available available, Progress progress)
       throws IOException, PackageManager.NameNotFoundException {
+    return UpdateProxyFallback.execute(
+        new URL(available.apkUrl),
+        route -> {
+          try {
+            return downloadOnRoute(available, progress, route);
+          } catch (PackageManager.NameNotFoundException error) {
+            throw new IOException(error);
+          }
+        },
+        this::checkCancelled);
+  }
+
+  private File downloadOnRoute(Available available, Progress progress, Proxy route)
+      throws IOException, PackageManager.NameNotFoundException {
     File directory = new File(context.getCacheDir(), "updates");
     if (!directory.isDirectory() && !directory.mkdirs())
       throw new IOException("Cannot create update cache");
@@ -101,7 +116,7 @@ public final class UpdateRepository {
     boolean complete = false;
     HttpURLConnection connection = null;
     try {
-      connection = open(available.apkUrl);
+      connection = open(available.apkUrl, route);
       long expected = available.release.size;
       long received = 0;
       int previousPercent = -1;
@@ -178,7 +193,12 @@ public final class UpdateRepository {
   }
 
   private String readText(String url, int limit) throws IOException {
-    HttpURLConnection connection = open(url);
+    return UpdateProxyFallback.execute(
+        new URL(url), route -> readTextOnRoute(url, limit, route), this::checkCancelled);
+  }
+
+  private String readTextOnRoute(String url, int limit, Proxy route) throws IOException {
+    HttpURLConnection connection = open(url, route);
     try (InputStream input = connection.getInputStream();
         ByteArrayOutputStream output = new ByteArrayOutputStream()) {
       byte[] buffer = new byte[8192];
@@ -195,7 +215,7 @@ public final class UpdateRepository {
     }
   }
 
-  private HttpURLConnection open(String address) throws IOException {
+  private HttpURLConnection open(String address, Proxy route) throws IOException {
     URL url = new URL(address);
     for (int redirects = 0; redirects < 6; redirects++) {
       checkCancelled();
@@ -209,7 +229,7 @@ public final class UpdateRepository {
               || host.equals("objects.githubusercontent.com"))) {
         throw new IOException("Untrusted update URL");
       }
-      HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+      HttpURLConnection connection = (HttpURLConnection) url.openConnection(route);
       active = connection;
       connection.setConnectTimeout(15000);
       connection.setReadTimeout(30000);
@@ -234,10 +254,14 @@ public final class UpdateRepository {
       }
       connection.disconnect();
       if (status == 404 && API.equals(address)) throw new NoReleaseException();
-      throw new IOException("Update server HTTP " + status);
+      throw new UpdateProxyFallback.HttpFailure(status);
     }
     throw new IOException("Too many update redirects");
   }
 
-  private static final class NoReleaseException extends IOException {}
+  private static final class NoReleaseException extends UpdateProxyFallback.HttpFailure {
+    NoReleaseException() {
+      super(404);
+    }
+  }
 }

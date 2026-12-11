@@ -31,3 +31,9 @@ docs/superpowers/
 .dsh-im/
 .superpowers/
 .agents/
+
+# Release signing keys and generated release assets
+*.jks
+*.keystore
+release-output/
+implement-stage/

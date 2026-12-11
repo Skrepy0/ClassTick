@@ -14,14 +14,24 @@ android {
         applicationId = "com.skrepy.classtick"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("appVersionCode").get().toInt()
+        versionName = providers.gradleProperty("appVersionName").get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val signingPath = System.getenv("CLASSTICK_KEYSTORE_PATH")
+    if (!signingPath.isNullOrBlank()) {
+        signingConfigs.create("release") {
+            storeFile = file(signingPath)
+            storePassword = System.getenv("CLASSTICK_STORE_PASSWORD")
+            keyAlias = System.getenv("CLASSTICK_KEY_ALIAS")
+            keyPassword = System.getenv("CLASSTICK_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         release {
+            if (!signingPath.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

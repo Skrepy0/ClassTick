@@ -271,4 +271,24 @@
     <string name="settings_course_no_selection">Select at least one course.</string>
     <string name="settings_course_delete_selected_title">Delete selected courses?</string>
     <string name="settings_course_delete_selected_message">Delete %1$d selected courses?</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_version_details">Version information</string>
+    <string name="update_ready">Check whether a newer version is available.</string>
+    <string name="update_download_complete">Download verified. Confirm the update in the system installer.</string>
+    <string name="update_automatic">Automatically check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">No newer compatible release is available.</string>
+    <string name="update_busy">An update operation is already running.</string>
+    <string name="update_available">ClassTick %1$s is available</string>
+    <string name="update_no_notes">A newer version is ready to download.</string>
+    <string name="update_download">Download update</string>
+    <string name="update_downloading">Downloading and verifying update…</string>
+    <string name="update_check_failed">Could not check for updates. Check your connection and try again.</string>
+    <string name="update_download_failed">The update could not be downloaded or verified. Only an APK signed with the same key can update this installation.</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_install_permission">Allow update installation</string>
+    <string name="update_install_permission_message">Allow ClassTick to install apps on the next screen, then return here to confirm the update in the system installer.</string>
+    <string name="update_open_settings">Open settings</string>
+    <string name="update_permission_denied">Installation permission was not granted. Check for updates again when you are ready.</string>
+    <string name="update_installer_failed">Could not open the system installer or installation settings.</string>
 </resources>

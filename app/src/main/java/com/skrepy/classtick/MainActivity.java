@@ -71,6 +71,7 @@ public class MainActivity extends AppCompatActivity {
   private TimetableHomeRenderer homeRenderer;
   private CourseDetailSheetController courseDetailSheetController;
   private boolean showAllCourses;
+  private com.skrepy.classtick.update.UpdateController updates;
   private boolean showPeriodTimes = true;
   private boolean showDayNumbers;
   private boolean showCourseCategory = true;
@@ -100,6 +101,7 @@ public class MainActivity extends AppCompatActivity {
     getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.settings_background));
     getWindow().setNavigationBarColor(ContextCompat.getColor(this, R.color.settings_background));
     RecycleBinWorkScheduler.enqueueDailyCleanup(this);
+    updates = new com.skrepy.classtick.update.UpdateController(this);
 
     timetableName = findViewById(R.id.home_timetable_name);
     weekLabel = findViewById(R.id.home_week_label);
@@ -169,6 +171,7 @@ public class MainActivity extends AppCompatActivity {
     super.onResume();
     loadInterfaceSettings();
     ClassReminderCoordinator.reschedule(getApplicationContext());
+    updates.checkAutomatically();
   }
 
   @Override
@@ -281,6 +284,7 @@ public class MainActivity extends AppCompatActivity {
                   backgroundBlur = settings.backgroundBlur;
                   backgroundOpacity = settings.backgroundOpacity;
                   themeColor = parseThemeColor(settings.themeColor);
+                  updates.setAccentColor(themeColor);
                   applyMainThemeColor();
                   applyBackground(settings.backgroundUri);
                   updateShowAllCoursesButton();

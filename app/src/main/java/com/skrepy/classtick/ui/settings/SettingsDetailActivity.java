@@ -107,6 +107,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
   private int detailScrollContentBaseBottom;
   private int detailImeBottomInset;
   private TextView title;
+  private com.skrepy.classtick.update.UpdateController updates;
   private final EditorDirtyState dirtyState = new EditorDirtyState();
   private boolean bindingPageValues;
   private boolean savingChanges;
@@ -399,17 +400,26 @@ public final class SettingsDetailActivity extends AppCompatActivity {
 
   private void renderAbout() {
     title.setText(R.string.settings_about);
+    if (updates == null) updates = new com.skrepy.classtick.update.UpdateController(this);
     String version = "—";
     try {
       version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
     } catch (PackageManager.NameNotFoundException error) {
       Log.w("SettingsDetailActivity", "Unable to read app version", error);
     }
-    addAboutRow(
-        R.string.app_name,
-        getString(R.string.settings_about_version, version),
-        R.drawable.ic_info,
-        null);
+    View versionRow =
+        addAboutRow(
+            R.string.app_name,
+            getString(R.string.settings_about_version, version),
+            R.drawable.ic_info,
+            null);
+    versionRow.setClickable(true);
+    versionRow.setFocusable(true);
+    versionRow.setOnClickListener(
+        view -> {
+          updates.setAccentColor(themeAccentColor());
+          updates.showVersionInformation();
+        });
     addAboutRow(
         R.string.settings_about_author, getString(R.string.settings_about_author_name),
         R.drawable.ic_person, getString(R.string.settings_about_author_url));
@@ -426,7 +436,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
         null);
   }
 
-  private void addAboutRow(int titleRes, String summary, int iconRes, String url) {
+  private View addAboutRow(int titleRes, String summary, int iconRes, String url) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setMinimumHeight(dp(72));
@@ -464,6 +474,7 @@ public final class SettingsDetailActivity extends AppCompatActivity {
           });
     }
     content.addView(row, fullParams(8));
+    return row;
   }
 
   private void addClassReminderRow(LinearLayout target) {

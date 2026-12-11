@@ -28,6 +28,7 @@ captures/
 
 # Local agent planning and execution records
 docs/superpowers/
+docs/releases/
 .dsh-im/
 .superpowers/
 .agents/

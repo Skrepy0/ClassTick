@@ -14,13 +14,13 @@ A native Android timetable app for organizing classes, customizing your schedule
 
 </div>
 
-ClassTick separates courses from their meeting arrangements and reusable time presets. Keep several timetables, give each course multiple meeting times, and adjust your daily periods without re-entering your courses.
+Keep a timetable for each term, give a course several meeting times, and reuse daily period settings across timetables. ClassTick stores your schedule on your device and works without an account.
 
 ## Get started
 
 Requires Android 8.0 (API 26) or later.
 
-Build the app using the instructions below, then install `app/build/outputs/apk/debug/app-debug.apk` on your device.
+Download the APK from [GitHub Releases](https://github.com/Skrepy0/ClassTick/releases) and install it on your device. If Android prompts you, allow installation from the browser or file manager you use to open the APK.
 
 1. Open **Settings → Timetable → Timetable management** and tap **+** to create a timetable.
 2. Set its name and start date, then choose a timetable time preset. The preset defines the total weeks and daily period times.
@@ -29,13 +29,13 @@ Build the app using the instructions below, then install `app/build/outputs/apk/
 
 Existing schedules can also be imported from a ClassTick JSON export.
 
-## Your schedule, your way
+## What you can do
 
-- **Timetables and courses.** Manage multiple timetables, course colors, categories, teachers, locations, and remarks. Each course can have multiple meeting arrangements, using period numbers or explicit start and end times.
-- **A readable weekly view.** Show courses outside the displayed week with faded colors and a badge. Overlapping courses share a block with a course selector in the details view. Copy course information or jump directly to editing.
-- **Appearance controls.** Choose a preset or custom theme color, add a background image with cropping, blur, and opacity controls, and toggle period times, calendar dates, and course categories. English and Simplified Chinese are supported.
-- **Portable data.** Import and export timetables as JSON, including their courses, meeting weeks, and time preset.
-- **Before-class reminders.** Set a custom lead time in hours and minutes. Reminders target the start of each course block, rather than each period within it.
+- Manage multiple timetables and reusable time presets. Set course colors, categories, teachers, locations, and remarks. Each course can have several meeting arrangements, using period numbers or explicit start and end times.
+- Swipe between weeks. Courses outside the displayed week can appear with faded colors and a badge. Overlapping courses share a block; open the details to switch between them, copy course information, or edit a course.
+- Choose a preset or custom theme color. Crop a background image and adjust its blur and opacity. Toggle period times, calendar dates, and course categories. Use English, Simplified Chinese, or the system language setting.
+- Import and export timetables as JSON, including their courses, meeting weeks, and time preset.
+- Set a reminder lead time in hours and minutes. Each course block gets one reminder at its start; the periods within a continuous block do not trigger separate reminders.
 
 Timetable data is stored locally with Room; device preferences use DataStore. There is no account or cloud synchronization service.
 
@@ -45,9 +45,15 @@ Enable reminders in the app and grant notification and precise alarm access when
 
 On the tested OnePlus device, reliable background delivery requires **fully allowing background activity**. Clearing the app from recent tasks may prevent reminders. Delivery after a force stop is not supported; this app uses local system alarms rather than a remote push service.
 
+## App updates
+
+Open **Settings → About → Version information** to check for updates, read release notes, and download an available update. You can also toggle automatic update checks there.
+
+Update checks and downloads use GitHub Releases and require a network connection. After downloading, allow ClassTick to install apps if Android requests it, then confirm the update in the system installer. The update APK must use the same signing key as your installed copy. A locally built debug APK may use a different key from a published release.
+
 ## Build from source
 
-Open the project in Android Studio with support for the configured Android Gradle Plugin. The project uses a **JDK 21 Gradle daemon**, **Android SDK 36.1**, and Java 11 source compatibility. Install the required SDK through Android Studio and configure its location locally.
+Open the project in Android Studio with support for the configured Android Gradle Plugin. Use JDK 21 to run Gradle and install Android SDK 36.1 through Android Studio. Java source compatibility is 11. Configure the SDK location locally.
 
 ```powershell
 git clone https://github.com/Skrepy0/ClassTick.git
@@ -67,9 +73,10 @@ app/build/outputs/apk/debug/app-debug.apk
 
 The app uses Java and XML views, AndroidX, Material Components, Room, and DataStore.
 
-Run unit tests, Android Lint, and a debug build:
+Run the same formatting check, unit tests, Android Lint, and debug build as CI:
 
 ```powershell
+.\gradlew.bat spotlessCheck
 .\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :app:lintDebug
 .\gradlew.bat :app:assembleDebug

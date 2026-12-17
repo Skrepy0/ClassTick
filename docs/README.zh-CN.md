@@ -11,6 +11,7 @@
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue?style=flat)](../LICENSE)
 
 [English](../README.md) · [反馈问题](https://github.com/Skrepy0/ClassTick/issues)
+如果 ClassTick 对你有帮助，欢迎点个 Star ⭐，谢谢支持！
 
 </div>
 
@@ -29,6 +30,18 @@
 
 也可以通过 ClassTick 导出的 JSON 文件导入已有课表。
 
+## 用 Agent 生成课表
+
+将 [generate-classtable 技能](../skills/generate-classtable/)安装到 Agent 后，可以让它把课程信息整理成 ClassTick 可导入的 JSON 文件。
+
+1. 将 `skills/generate-classtable` 整个文件夹放入所用 Agent 的技能目录，保留其中的文件和子目录。Agent 需支持 `SKILL.md` 技能。
+2. 将课程信息发给 Agent，可以是文字，也可以是它能读取的课表截图、表格等附件，并让它使用 `generate-classtable`。
+3. 回答缺失信息的追问，确认课表内容后，将生成的 `.json` 文件导入 ClassTick。
+
+日期、教学周、作息时间等信息缺失或有冲突时，技能会先向你确认，再生成文件。老师、教室等可选信息经你同意后可以留空。
+
+使用技能无需下载 ClassTick 源码或配置 Android 开发工具。Agent 能运行 Python 时可使用随附的格式校验脚本；不能运行时，会按格式规则检查，并提供完整 JSON 供你保存。
+
 ## 主要功能
 
 - 管理多个课表和可复用的时间预设。课程可设置颜色、分类、教师、地点和备注，一门课程可以有多个上课安排，按节次或具体起止时间设置。
@@ -43,7 +56,7 @@
 
 在应用内开启提醒，并按提示授予通知和精确闹钟权限。根据设备的系统限制，可能还需要允许应用在后台运行。
 
-在已测试的一加设备上，后台稳定提醒需要开启「完全允许后台行为」。清理最近任务中的应用后可能无法提醒；强行停止应用后不支持继续提醒。本应用通过系统本地闹钟发送提醒，没有远程推送服务。
+后台稳定提醒可能需要开启「完全允许后台行为」。清理最近任务中的应用后可能无法提醒；强行停止应用后不支持继续提醒。本应用通过系统本地闹钟发送提醒，没有远程推送服务。
 
 ## 应用更新
 

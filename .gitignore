@@ -26,6 +26,9 @@ captures/
 # DeepSeek Harness local metadata
 .dsh/
 
+# Skills Test Workspace
+*-workspace/
+
 # Local agent planning and execution records
 docs/superpowers/
 docs/releases/

@@ -11,6 +11,7 @@ A native Android timetable app for organizing classes, customizing your schedule
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue?style=flat)](LICENSE)
 
 [简体中文](docs/README.zh-CN.md) · [Report an issue](https://github.com/Skrepy0/ClassTick/issues)
+If you find ClassTick useful, please give it a star ⭐. Thanks for your support!
 
 </div>
 
@@ -29,6 +30,18 @@ Download the APK from [GitHub Releases](https://github.com/Skrepy0/ClassTick/rel
 
 Existing schedules can also be imported from a ClassTick JSON export.
 
+## Generate a timetable with an agent
+
+The [generate-classtable skill](skills/generate-classtable/) helps an agent turn your course information into a JSON file you can import into ClassTick.
+
+1. Copy the `skills/generate-classtable` folder into your agent's skill directory, keeping its files and subfolders together. The agent must support `SKILL.md` skills.
+2. Send the agent your course information as text or an attachment it can read, such as a timetable screenshot or spreadsheet. Ask it to use `generate-classtable`.
+3. Answer its questions about missing details, confirm the timetable, and import the generated `.json` file into ClassTick.
+
+The skill asks you to clarify missing or conflicting dates, teaching weeks, and period times before generating the file. Optional details, such as teachers or locations, can be left blank with your confirmation.
+
+You do not need the ClassTick source code or Android development tools. Agents with Python can run the bundled format validator; other agents can check the format rules and provide the full JSON as text for you to save.
+
 ## What you can do
 
 - Manage multiple timetables and reusable time presets. Set course colors, categories, teachers, locations, and remarks. Each course can have several meeting arrangements, using period numbers or explicit start and end times.
@@ -43,7 +56,7 @@ Timetable data is stored locally with Room; device preferences use DataStore. Th
 
 Enable reminders in the app and grant notification and precise alarm access when requested. Depending on your device, you may also need to allow background activity in system settings.
 
-On the tested OnePlus device, reliable background delivery requires **fully allowing background activity**. Clearing the app from recent tasks may prevent reminders. Delivery after a force stop is not supported; this app uses local system alarms rather than a remote push service.
+Reliable background delivery may require **fully allowing background activity**. Clearing the app from recent tasks may prevent reminders. Delivery after a force stop is not supported; this app uses local system alarms rather than a remote push service.
 
 ## App updates
 

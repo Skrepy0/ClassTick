@@ -11,6 +11,7 @@
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue?style=flat)](../LICENSE)
 
 [English](../README.md) · [反馈问题](https://github.com/Skrepy0/ClassTick/issues)
+
 如果 ClassTick 对你有帮助，欢迎点个 Star ⭐，谢谢支持！
 
 </div>

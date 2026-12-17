@@ -11,6 +11,7 @@ A native Android timetable app for organizing classes, customizing your schedule
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue?style=flat)](LICENSE)
 
 [简体中文](docs/README.zh-CN.md) · [Report an issue](https://github.com/Skrepy0/ClassTick/issues)
+
 If you find ClassTick useful, please give it a star ⭐. Thanks for your support!
 
 </div>

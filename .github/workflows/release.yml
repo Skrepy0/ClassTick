@@ -56,17 +56,29 @@ jobs:
           $name = [regex]::Match($props, '(?m)^appVersionName=([^\r\n]+)').Groups[1].Value
           $code = [regex]::Match($props, '(?m)^appVersionCode=(\d+)').Groups[1].Value
           if (($badging -join "`n") -notmatch "package: name='com.skrepy.classtick' versionCode='$code' versionName='$([regex]::Escape($name))'") { throw 'APK version mismatch' }
-          ./scripts/New-UpdateMetadata.ps1 -Apk $apk
+      - name: Prepare release notes and standalone update metadata
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = "docs/releases/$env:GITHUB_REF_NAME.md"
+          if (Test-Path -LiteralPath $notes) {
+            gh release create $env:GITHUB_REF_NAME --draft --verify-tag --notes-file $notes --title "ClassTick $env:GITHUB_REF_NAME"
+          } else {
+            gh release create $env:GITHUB_REF_NAME --draft --verify-tag --generate-notes --title "ClassTick $env:GITHUB_REF_NAME"
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare draft release' }
+          $release = gh release view $env:GITHUB_REF_NAME --json body,tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.tagName -cne $env:GITHUB_REF_NAME) { throw 'Could not read draft changelog' }
+          $markdown = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          [IO.File]::WriteAllText($markdown, [string]$release.body, [Text.UTF8Encoding]::new($false))
+          ./scripts/New-UpdateMetadata.ps1 -Apk 'app/build/outputs/apk/release/app-release.apk' -ReleaseNotesPath $markdown
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="docs/releases/$GITHUB_REF_NAME.md"
-          if [ -f "$notes" ]; then
-            gh release create "$GITHUB_REF_NAME" release-output/* --draft --verify-tag --notes-file "$notes" --title "ClassTick $GITHUB_REF_NAME"
-          else
-            gh release create "$GITHUB_REF_NAME" release-output/* --draft --verify-tag --generate-notes --title "ClassTick $GITHUB_REF_NAME"
-          fi
+          gh release upload "$GITHUB_REF_NAME" release-output/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
       - name: Remove signing material
         if: always()

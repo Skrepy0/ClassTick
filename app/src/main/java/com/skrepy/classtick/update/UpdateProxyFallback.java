@@ -53,6 +53,7 @@ final class UpdateProxyFallback {
         return request.run(route);
       } catch (IOException error) {
         guard.check();
+        if (error instanceof UpdateSignatureException) throw error;
         if (error instanceof HttpFailure) {
           int code = ((HttpFailure) error).status;
           if (code != 407 && code != 502 && code != 503 && code != 504) throw error;

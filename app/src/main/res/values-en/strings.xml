@@ -284,7 +284,8 @@
     <string name="update_download">Download update</string>
     <string name="update_downloading">Downloading and verifying update…</string>
     <string name="update_check_failed">Could not check for updates. Check your connection and try again.</string>
-    <string name="update_download_failed">The update could not be downloaded or verified. Only an APK signed with the same key can update this installation.</string>
+    <string name="update_download_failed">The update could not be downloaded or verified. Check your connection and try again.</string>
+    <string name="update_signature_mismatch">This installation uses a different signing key from the official release and cannot be updated in place. Export your timetables before replacing a debug build with the official app.</string>
     <string name="update_retry">Retry</string>
     <string name="update_install_permission">Allow update installation</string>
     <string name="update_install_permission_message">Allow ClassTick to install apps on the next screen, then return here to confirm the update in the system installer.</string>

@@ -42,6 +42,12 @@ try {
     if ($metadata.versionName -cne '9.9.9' -or $metadata.versionCode -ne ($oldCode + 1) -or $metadata.size -ne 3 -or $metadata.minSdk -ne 26 -or
         $metadata.apkName -cne 'ClassTick-9.9.9.apk' -or $metadata.sha256 -cne 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') { throw 'Metadata mismatch' }
     if (!(Test-Path (Join-Path $output $metadata.apkName))) { throw 'Missing copied APK' }
+    $notesPath = Join-Path $fixture 'notes.md'
+    $notesText = "## Changelog`n`n- **Fix** update checks.`n"
+    [IO.File]::WriteAllText($notesPath, $notesText, [Text.UTF8Encoding]::new($false))
+    & (Join-Path $fixture 'scripts/New-UpdateMetadata.ps1') -Apk $apk -OutputDirectory $output -ReleaseNotesPath $notesPath
+    $withNotes = Get-Content (Join-Path $output 'update.json') -Raw | ConvertFrom-Json
+    if ($withNotes.releaseNotes -cne $notesText -or $withNotes.tag -cne 'v9.9.9') { throw 'Release notes missing from standalone metadata' }
     $preflightCopy = Join-Path $fixture 'scripts/Test-ReleaseInputs.ps1'
     & $preflightCopy -Tag 'v9.9.9' -CheckVersionOnly
     $names = @('CLASSTICK_KEYSTORE_BASE64','CLASSTICK_STORE_PASSWORD','CLASSTICK_KEY_ALIAS','CLASSTICK_KEY_PASSWORD')

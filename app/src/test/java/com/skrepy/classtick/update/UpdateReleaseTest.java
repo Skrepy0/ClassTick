@@ -61,27 +61,33 @@ public class UpdateReleaseTest {
   }
 
   @Test
-  public void rejectsDraftsMissingAssetsAndUntrustedUrls() throws Exception {
-    JSONObject json = new JSONObject("{\"draft\":true,\"prerelease\":false}");
-    assertThrows(Exception.class, () -> UpdateRepository.assetUrl(json, "update.json"));
-    json.put("draft", false).put("tag_name", "v1.1").put("assets", new org.json.JSONArray());
-    assertThrows(Exception.class, () -> UpdateRepository.assetUrl(json, "update.json"));
-    json.getJSONArray("assets")
-        .put(
-            new JSONObject()
-                .put("name", "update.json")
-                .put("browser_download_url", "https://evil.example/update.json")
-                .put("state", "uploaded"));
-    assertThrows(Exception.class, () -> UpdateRepository.assetUrl(json, "update.json"));
-    json.getJSONArray("assets")
-        .getJSONObject(0)
-        .put(
-            "browser_download_url",
-            "https://github.com/Skrepy0/ClassTick/releases/download/v1.1/update.json");
+  public void readsReleaseMetadataWithoutGithubApiResponse() throws Exception {
+    UpdateRelease release =
+        UpdateRelease.parse(
+            metadata().put("releaseNotes", "## Changelog\n\n- **Fix** update checks."));
+    assertEquals("v1.1", release.tag);
+    assertEquals("## Changelog\n\n- **Fix** update checks.", release.notes);
     assertEquals(
-        "https://github.com/Skrepy0/ClassTick/releases/download/v1.1/update.json",
-        UpdateRepository.assetUrl(json, "update.json"));
-    json.put("prerelease", true);
-    assertThrows(Exception.class, () -> UpdateRepository.assetUrl(json, "update.json"));
+        "https://github.com/Skrepy0/ClassTick/releases/download/v1.1/ClassTick.apk",
+        release.apkUrl());
+    assertEquals(
+        "https://github.com/Skrepy0/ClassTick/releases/latest/download/update.json",
+        UpdateRepository.METADATA_URL);
+  }
+
+  @Test
+  public void acceptsExistingMetadataWithoutReleaseNotes() throws Exception {
+    assertEquals("", UpdateRelease.parse(metadata()).notes);
+  }
+
+  @Test
+  public void rejectsMismatchedTagAndNonTextReleaseNotes() throws Exception {
+    assertThrows(Exception.class, () -> UpdateRelease.parse(metadata().put("tag", "v9.0")));
+    assertThrows(
+        Exception.class,
+        () -> UpdateRelease.parse(metadata().put("releaseNotes", new JSONObject())));
+    assertThrows(
+        Exception.class,
+        () -> UpdateRelease.parse(metadata().put("releaseNotes", "a".repeat(65537))));
   }
 }

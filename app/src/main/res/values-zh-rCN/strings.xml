@@ -284,7 +284,8 @@
     <string name="update_download">下载更新</string>
     <string name="update_downloading">正在下载并校验更新…</string>
     <string name="update_check_failed">检查更新失败，请检查网络连接后重试。</string>
-    <string name="update_download_failed">下载或校验更新失败。更新包必须与当前应用使用相同的签名密钥。</string>
+    <string name="update_download_failed">下载或校验更新失败，请检查网络连接后重试。</string>
+    <string name="update_signature_mismatch">当前安装包与正式版签名不同，无法覆盖升级。若使用调试版，请先导出课表，再切换到正式版应用。</string>
     <string name="update_retry">重试</string>
     <string name="update_install_permission">允许安装更新</string>
     <string name="update_install_permission_message">请在接下来的设置页面允许 ClassTick 安装应用，然后返回并在系统安装器中确认更新。</string>

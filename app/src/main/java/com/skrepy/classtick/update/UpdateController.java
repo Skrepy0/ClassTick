@@ -278,7 +278,7 @@ public final class UpdateController implements DefaultLifecycleObserver {
           } catch (Exception error) {
             post(
                 () -> {
-                  showFailure(R.string.update_download_failed, () -> download(available));
+                  showFailure(downloadErrorMessage(error), () -> download(available));
                 });
           } finally {
             OPERATION.set(false);
@@ -354,7 +354,7 @@ public final class UpdateController implements DefaultLifecycleObserver {
                 () -> {
                   verifyingPending = false;
                   clearPending();
-                  showFailure(R.string.update_download_failed, () -> check(false));
+                  showFailure(downloadErrorMessage(error), () -> check(false));
                 });
           }
         });
@@ -384,6 +384,12 @@ public final class UpdateController implements DefaultLifecycleObserver {
     retryAction = retry;
     status(message);
     showVersionInformation();
+  }
+
+  static int downloadErrorMessage(Throwable error) {
+    return error instanceof UpdateSignatureException
+        ? R.string.update_signature_mismatch
+        : R.string.update_download_failed;
   }
 
   private AppCompatActivity usableActivity() {

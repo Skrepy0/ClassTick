@@ -29,6 +29,8 @@ final class UpdateVersionSheet {
   private final TextView notes;
   private final ProgressBar progress;
   private final MaterialButton primary;
+  private final ReleaseNotesRenderer notesRenderer;
+  private String renderedNotes;
 
   UpdateVersionSheet(
       AppCompatActivity activity,
@@ -45,6 +47,7 @@ final class UpdateVersionSheet {
     float density = activity.getResources().getDisplayMetrics().density;
     int spacing = Math.round(20 * density);
     dialog = new BottomSheetDialog(activity);
+    notesRenderer = new ReleaseNotesRenderer(activity, accent);
     NestedScrollView scroll =
         new NestedScrollView(activity) {
           @Override
@@ -159,7 +162,10 @@ final class UpdateVersionSheet {
 
   void render(UpdateScreenState state, String message, String releaseNotes) {
     status.setText(message);
-    notes.setText(releaseNotes);
+    if (!releaseNotes.equals(renderedNotes)) {
+      notesRenderer.render(notes, releaseNotes);
+      renderedNotes = releaseNotes;
+    }
     notes.setVisibility(releaseNotes.isEmpty() ? View.GONE : View.VISIBLE);
     boolean checking = state.phase() == UpdateScreenState.Phase.CHECKING;
     boolean downloading = state.phase() == UpdateScreenState.Phase.DOWNLOADING;

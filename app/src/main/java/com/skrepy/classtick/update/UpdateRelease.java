@@ -3,6 +3,7 @@ package com.skrepy.classtick.update;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
@@ -45,6 +46,23 @@ public final class UpdateRelease {
       throw new IOException("Invalid release metadata");
     }
     return release;
+  }
+
+  /** Standalone release asset; old metadata without notes remains compatible. */
+  public static UpdateRelease parse(JSONObject json) throws JSONException, IOException {
+    Object notes = json.opt("releaseNotes");
+    if (notes != null && notes != JSONObject.NULL && !(notes instanceof String)) {
+      throw new IOException("Release notes must be Markdown text");
+    }
+    String markdown = notes instanceof String ? (String) notes : "";
+    if (markdown.getBytes(StandardCharsets.UTF_8).length > 49152) {
+      throw new IOException("Release notes too large");
+    }
+    return parse(json, json.optString("tag", "v" + json.getString("versionName")), markdown);
+  }
+
+  public String apkUrl() {
+    return "https://github.com/Skrepy0/ClassTick/releases/download/" + tag + "/" + apkName;
   }
 
   public boolean isNewerThan(long installedCode, int sdk) {

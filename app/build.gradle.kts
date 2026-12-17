@@ -55,6 +55,7 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.work.runtime)
     implementation(libs.lifecycle.livedata)
+    implementation("io.noties.markwon:core:4.6.2")
     testImplementation(libs.junit)
     testImplementation(libs.arch.core.testing)
     testImplementation("org.json:json:20240303")

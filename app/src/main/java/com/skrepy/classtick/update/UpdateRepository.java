@@ -16,15 +16,13 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Blocking IO; callers must use a worker thread. Never accepts arbitrary update origins. */
 public final class UpdateRepository {
-  private static final String API =
-      "https://api.github.com/repos/Skrepy0/ClassTick/releases/latest";
-  private static final String DOWNLOAD = "https://github.com/Skrepy0/ClassTick/releases/download/";
+  static final String METADATA_URL =
+      "https://github.com/Skrepy0/ClassTick/releases/latest/download/update.json";
   private final Context context;
   private volatile boolean cancelled;
   private volatile HttpURLConnection active;
@@ -48,49 +46,13 @@ public final class UpdateRepository {
   }
 
   public Available check() throws IOException, JSONException, PackageManager.NameNotFoundException {
-    JSONObject github;
-    try {
-      github = new JSONObject(readText(API, 1024 * 1024));
-    } catch (NoReleaseException noRelease) {
-      return null;
-    }
-    String metadataUrl = assetUrl(github, "update.json");
-    UpdateRelease release =
-        UpdateRelease.parse(
-            new JSONObject(readText(metadataUrl, 65536)),
-            github.getString("tag_name"),
-            github.optString("body", ""));
-    String apkUrl = assetUrl(github, release.apkName);
+    UpdateRelease release = UpdateRelease.parse(new JSONObject(readText(METADATA_URL, 65536)));
     PackageInfo installed = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
     long installedCode =
         Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
     return release.isNewerThan(installedCode, Build.VERSION.SDK_INT)
-        ? new Available(release, apkUrl)
+        ? new Available(release, release.apkUrl())
         : null;
-  }
-
-  public static String assetUrl(JSONObject github, String name) throws IOException, JSONException {
-    if (github.getBoolean("draft") || github.getBoolean("prerelease")) {
-      throw new IOException("Not a stable release");
-    }
-    String tag = github.getString("tag_name");
-    if (!tag.matches("v\\d+\\.\\d+(?:\\.\\d+)?")) throw new IOException("Invalid release tag");
-    JSONArray assets = github.getJSONArray("assets");
-    String found = null;
-    for (int i = 0; i < assets.length(); i++) {
-      JSONObject asset = assets.getJSONObject(i);
-      if (name.equals(asset.getString("name"))) {
-        String url = asset.getString("browser_download_url");
-        if (found != null
-            || !"uploaded".equals(asset.getString("state"))
-            || !url.equals(DOWNLOAD + tag + "/" + name)) {
-          throw new IOException("Invalid release asset");
-        }
-        found = url;
-      }
-    }
-    if (found == null) throw new IOException("Release asset missing: " + name);
-    return found;
   }
 
   public File download(Available available, Progress progress)
@@ -166,7 +128,7 @@ public final class UpdateRepository {
     if (code != expectedCode || code <= current) throw new IOException("APK version mismatch");
     Set<Signature> archiveSigners = signers(archive);
     if (archiveSigners.isEmpty() || !archiveSigners.equals(signers(installed))) {
-      throw new IOException("APK signing certificate mismatch");
+      throw new UpdateSignatureException();
     }
   }
 
@@ -223,8 +185,7 @@ public final class UpdateRepository {
       if (!"https".equals(url.getProtocol())
           || url.getUserInfo() != null
           || (url.getPort() != -1 && url.getPort() != 443)
-          || !(host.equals("api.github.com")
-              || host.equals("github.com")
+          || !(host.equals("github.com")
               || host.equals("release-assets.githubusercontent.com")
               || host.equals("objects.githubusercontent.com"))) {
         throw new IOException("Untrusted update URL");
@@ -235,8 +196,8 @@ public final class UpdateRepository {
       connection.setReadTimeout(30000);
       connection.setInstanceFollowRedirects(false);
       connection.setRequestProperty("User-Agent", "ClassTick-Android");
-      connection.setRequestProperty(
-          "Accept", "application/vnd.github+json, application/octet-stream");
+      connection.setRequestProperty("Accept", "application/json, application/octet-stream");
+      connection.setRequestProperty("Cache-Control", "no-cache");
       int status;
       try {
         status = connection.getResponseCode();
@@ -253,15 +214,8 @@ public final class UpdateRepository {
         continue;
       }
       connection.disconnect();
-      if (status == 404 && API.equals(address)) throw new NoReleaseException();
       throw new UpdateProxyFallback.HttpFailure(status);
     }
     throw new IOException("Too many update redirects");
-  }
-
-  private static final class NoReleaseException extends UpdateProxyFallback.HttpFailure {
-    NoReleaseException() {
-      super(404);
-    }
   }
 }

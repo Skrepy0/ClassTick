@@ -118,7 +118,17 @@ public final class TimetableHomeRenderer {
     LinearLayout column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
     column.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-    column.addView(createHeaderText(formatDayHeader(dayOfWeek, input)));
+    TextView header = createHeaderText(formatDayHeader(dayOfWeek, input));
+    header.setTypeface(null, Typeface.NORMAL);
+    if (input.weekStartDate != null) {
+      try {
+        java.time.LocalDate date =
+            java.time.LocalDate.parse(input.weekStartDate).plusDays(dayOfWeek - 1L);
+        if (date.equals(java.time.LocalDate.now())) header.setTypeface(null, Typeface.BOLD);
+      } catch (java.time.format.DateTimeParseException ignored) {
+      }
+    }
+    column.addView(header);
     FrameLayout body = new FrameLayout(context);
     body.setLayoutParams(
         new LinearLayout.LayoutParams(-1, dp((periodCount + clockRangeRows) * PERIOD_HEIGHT_DP)));

@@ -12,10 +12,15 @@ $code = [int][regex]::Match($props, '(?m)^appVersionCode=(\d+)').Groups[1].Value
 if (!$version -or $code -lt 1) { throw 'Invalid version properties' }
 $file = Get-Item -LiteralPath $Apk
 if ($file.Length -lt 1) { throw 'Empty APK' }
-$releaseNotes = ''
 if ($ReleaseNotesPath) {
+    if (!(Test-Path -LiteralPath $ReleaseNotesPath -PathType Leaf)) {
+        throw "Release notes file not found: $ReleaseNotesPath"
+    }
     $releaseNotes = [IO.File]::ReadAllText((Get-Item -LiteralPath $ReleaseNotesPath).FullName)
+} else {
+    $releaseNotes = & (Join-Path $PSScriptRoot 'Get-ReleaseNotes.ps1') -VersionName $version
 }
+if ([string]::IsNullOrWhiteSpace($releaseNotes)) { throw 'Release notes file must not be empty' }
 if ([Text.Encoding]::UTF8.GetByteCount($releaseNotes) -gt 49152) { throw 'Release notes exceed 48 KiB' }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $name = "ClassTick-$version.apk"

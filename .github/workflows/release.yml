@@ -62,18 +62,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $notes = "docs/releases/$env:GITHUB_REF_NAME.md"
-          if (Test-Path -LiteralPath $notes) {
-            gh release create $env:GITHUB_REF_NAME --draft --verify-tag --notes-file $notes --title "ClassTick $env:GITHUB_REF_NAME"
-          } else {
-            gh release create $env:GITHUB_REF_NAME --draft --verify-tag --generate-notes --title "ClassTick $env:GITHUB_REF_NAME"
-          }
+          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          ./scripts/Get-ReleaseNotes.ps1 -OutputPath $notes
+          ./scripts/New-UpdateMetadata.ps1 -Apk 'app/build/outputs/apk/release/app-release.apk' -ReleaseNotesPath $notes
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --notes-file $notes --title "ClassTick $env:GITHUB_REF_NAME"
           if ($LASTEXITCODE -ne 0) { throw 'Could not prepare draft release' }
-          $release = gh release view $env:GITHUB_REF_NAME --json body,tagName | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $release.tagName -cne $env:GITHUB_REF_NAME) { throw 'Could not read draft changelog' }
-          $markdown = Join-Path $env:RUNNER_TEMP 'release-notes.md'
-          [IO.File]::WriteAllText($markdown, [string]$release.body, [Text.UTF8Encoding]::new($false))
-          ./scripts/New-UpdateMetadata.ps1 -Apk 'app/build/outputs/apk/release/app-release.apk' -ReleaseNotesPath $markdown
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}

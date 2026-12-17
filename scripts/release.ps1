@@ -37,6 +37,7 @@ if ($changing) {
 }
 if (!$Publish) { throw 'Choose -DryRun, version arguments, or explicit -Publish' }
 if (Invoke-ReleaseGit status --porcelain) { throw 'Commit or stash tracked and untracked changes before publishing' }
+& (Join-Path $PSScriptRoot 'Get-ReleaseNotes.ps1') | Out-Null
 $branch = Invoke-ReleaseGit branch --show-current
 if (!$branch) { throw 'Publishing requires a branch' }
 $tags = @(Invoke-ReleaseGit tag --list $tag)

@@ -10,6 +10,7 @@ import com.skrepy.classtick.data.local.TimetablePresetPeriodEntity;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -233,29 +234,27 @@ public final class TimetableJsonImportRepository {
       }
       Object rawTime = dayTime.opt("time");
       if (rawTime instanceof JSONArray) {
-        JSONArray range = (JSONArray) rawTime;
-        if (range.length() != 2) {
-          throw new ImportException(
-              path + ".dayTime[" + meetingIndex + "].time must have two periods");
+        BitSet periods =
+            vuePressPeriods(
+                (JSONArray) rawTime, periodCount, path + ".dayTime[" + meetingIndex + "].time");
+        // One meeting per contiguous block, without filling gaps in the source list.
+        int start = periods.nextSetBit(1);
+        while (start >= 0) {
+          int after = periods.nextClearBit(start);
+          meetings.add(
+              new MeetingDraft(
+                  day,
+                  CourseMeetingEntity.MODE_PERIODS,
+                  start,
+                  after - 1,
+                  null,
+                  null,
+                  weeks,
+                  firstString(dayTime, "teacher"),
+                  firstString(dayTime, "location"),
+                  firstString(dayTime, "remarks")));
+          start = periods.nextSetBit(after);
         }
-        int startPeriod = integerAt(range, 0, path + ".dayTime[" + meetingIndex + "].time[0]");
-        int endPeriod = integerAt(range, 1, path + ".dayTime[" + meetingIndex + "].time[1]");
-        if (startPeriod < 1 || endPeriod < startPeriod || endPeriod > periodCount) {
-          throw new ImportException(
-              path + ".dayTime[" + meetingIndex + "] has an invalid period range");
-        }
-        meetings.add(
-            new MeetingDraft(
-                day,
-                CourseMeetingEntity.MODE_PERIODS,
-                startPeriod,
-                endPeriod,
-                null,
-                null,
-                weeks,
-                firstString(dayTime, "teacher"),
-                firstString(dayTime, "location"),
-                firstString(dayTime, "remarks")));
       } else if (rawTime instanceof JSONObject) {
         JSONObject clockRange = (JSONObject) rawTime;
         String start = firstString(clockRange, "classBeginTime", "startTime");
@@ -289,6 +288,30 @@ public final class TimetableJsonImportRepository {
         location,
         firstString(course, "remarks"),
         meetings);
+  }
+
+  private static BitSet vuePressPeriods(JSONArray values, int periodCount, String path)
+      throws JSONException {
+    if (values.length() == 0) throw new ImportException(path + " must not be empty");
+    BitSet periods = new BitSet();
+    if (values.length() == 2) {
+      // Preserve the existing inclusive [start, end] format, including [n, n].
+      int start = integerAt(values, 0, path + "[0]");
+      int end = integerAt(values, 1, path + "[1]");
+      if (start < 1 || end < start || end > periodCount) {
+        throw new ImportException(path + " has an invalid period range");
+      }
+      periods.set(start, end + 1);
+    } else {
+      for (int i = 0; i < values.length(); i++) {
+        int period = integerAt(values, i, path + "[" + i + "]");
+        if (period < 1 || period > periodCount) {
+          throw new ImportException(path + "[" + i + "] is outside the schedule");
+        }
+        periods.set(period);
+      }
+    }
+    return periods;
   }
 
   private static JSONObject firstObject(JSONObject object, String... keys) {

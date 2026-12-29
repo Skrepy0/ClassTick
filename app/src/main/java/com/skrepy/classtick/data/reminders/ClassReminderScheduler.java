@@ -205,8 +205,9 @@ public final class ClassReminderScheduler {
             continue;
           }
           LocalDateTime classStart = LocalDateTime.of(classDate, startTime);
+          // Subtract elapsed minutes, even when the local clock skips or repeats an hour.
           Instant triggerAt =
-              classStart.minusMinutes(normalizedLeadMinutes).atZone(zoneId).toInstant();
+              classStart.atZone(zoneId).minusMinutes(normalizedLeadMinutes).toInstant();
           if (!triggerAt.isAfter(now)) {
             continue;
           }

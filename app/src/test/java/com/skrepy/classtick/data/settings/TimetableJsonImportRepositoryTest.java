@@ -6,6 +6,7 @@ import static org.junit.Assert.assertThrows;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.Test;
 
@@ -73,6 +74,55 @@ public class TimetableJsonImportRepositoryTest {
     assertEquals(1, preview.courses.size());
     assertEquals(1, preview.courses.get(0).meetings.size());
     assertEquals("PERIODS", preview.courses.get(0).meetings.get(0).mode);
+  }
+
+  @Test
+  public void importsSingleAndConsecutiveVuePressPeriods() {
+    assertVuePressRange("[2]", 2, 2);
+    assertVuePressRange("[1,2,3]", 1, 3);
+    assertVuePressRange("[1,3]", 1, 3);
+  }
+
+  @Test
+  public void separatesGapsInVuePressPeriodListsAndKeepsMeetingDetails() {
+    List<TimetableJsonImportRepository.MeetingDraft> meetings = vuePressMeetings("[4,1,2]");
+    assertEquals(2, meetings.size());
+    assertEquals(Integer.valueOf(1), meetings.get(0).startPeriod);
+    assertEquals(Integer.valueOf(2), meetings.get(0).endPeriod);
+    assertEquals(Integer.valueOf(4), meetings.get(1).startPeriod);
+    assertEquals(Integer.valueOf(4), meetings.get(1).endPeriod);
+    for (TimetableJsonImportRepository.MeetingDraft meeting : meetings) {
+      assertEquals(3, meeting.dayOfWeek);
+      assertEquals(Arrays.asList(1, 2), meeting.weeks);
+      assertEquals("A101", meeting.location);
+    }
+  }
+
+  @Test
+  public void rejectsEmptyOrInvalidVuePressPeriodLists() {
+    for (String periods : Arrays.asList("[]", "[0]", "[1,5,3]", "[1,1.5,3]", "[3,1]")) {
+      assertThrows(
+          TimetableJsonImportRepository.ImportException.class, () -> vuePressMeetings(periods));
+    }
+  }
+
+  private static void assertVuePressRange(String periods, int start, int end) {
+    List<TimetableJsonImportRepository.MeetingDraft> meetings = vuePressMeetings(periods);
+    assertEquals(1, meetings.size());
+    assertEquals(Integer.valueOf(start), meetings.get(0).startPeriod);
+    assertEquals(Integer.valueOf(end), meetings.get(0).endPeriod);
+  }
+
+  private static List<TimetableJsonImportRepository.MeetingDraft> vuePressMeetings(String periods) {
+    String json =
+        "{\"config\":{\"firstWeekBeginTime\":\"2026-09-14\",\"totalWeek\":2,\"schedules\":["
+            + "{\"time\":\"08:00-08:45\"},{\"time\":\"09:00-09:45\"},"
+            + "{\"time\":\"10:00-10:45\"},{\"time\":\"11:00-11:45\"}]},"
+            + "\"data\":[{\"name\":\"数学\",\"displayColor\":\"#123456\",\"weekTime\":[1,2],"
+            + "\"dayTime\":[{\"day\":3,\"location\":\"A101\",\"time\":"
+            + periods
+            + "}]}]}";
+    return new TimetableJsonImportRepository(null).parse(json).courses.get(0).meetings;
   }
 
   @Test

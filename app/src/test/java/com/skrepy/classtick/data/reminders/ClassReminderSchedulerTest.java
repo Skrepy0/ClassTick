@@ -13,6 +13,7 @@ import com.skrepy.classtick.data.local.TimetableEntity;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Collections;
@@ -40,6 +41,32 @@ public class ClassReminderSchedulerTest {
     assertEquals(1, reminders.size());
     assertEquals(Instant.parse("2026-12-09T08:53:00Z"), reminders.get(0).triggerAt);
     assertEquals("class-reminder:1:10:20:2026-12-09", reminders.get(0).getIdentityKey());
+  }
+
+  @Test
+  public void springForwardReminderDoesNotFireAfterClassStarts() {
+    assertSundayReminder("2026-03-02", "03:05", "2026-03-08T06:55:00Z");
+  }
+
+  @Test
+  public void fallBackReminderUsesTheSecondOccurrenceOfTheRepeatedHour() {
+    assertSundayReminder("2026-10-26", "02:05", "2026-11-01T06:55:00Z");
+  }
+
+  private static void assertSundayReminder(String firstMonday, String startTime, String expected) {
+    ZoneId zone = ZoneId.of("America/New_York");
+    TimetableEntity timetable = timetable();
+    timetable.startDate = firstMonday;
+    Clock clock = Clock.fixed(LocalDate.parse(firstMonday).atStartOfDay(zone).toInstant(), zone);
+    ScheduleDao.CourseWithMeetings course = course(7, 1);
+    course.meetings.get(0).meeting.startTime = startTime;
+
+    List<ClassReminderScheduler.Reminder> reminders =
+        new ClassReminderScheduler(clock, zone)
+            .calculateReminders(timetable, Collections.singletonList(course), periods(), 10);
+
+    assertEquals(1, reminders.size());
+    assertEquals(Instant.parse(expected), reminders.get(0).triggerAt);
   }
 
   @Test
